@@ -1,0 +1,596 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>발로란트 상황별 전략 승률 시뮬레이터</title>
+<meta name="claude:search" content="내 경쟁전 전적 파일을 넣으면 라운드별 예측 승률과 실제 결과를 비교하는 기능도 있다. 발로란트 라운드 상황(맵, 공수, 생존 인원, 무기와 방어구, 유틸, 남은 시간, 스파이크 설치 여부)을 입력하면 전략별 예상 승률을 몬테카를로 시뮬레이션으로 비교해 주는 도구. 사이트 진입, 스플릿, 페이크, 스택, 리테이크 같은 선택지를 막대로 보여 주고 다음 라운드 경제 계산기도 함께 있다. 어두운 남색 바탕에 빨간 강조색을 쓴 게임풍 화면이다.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;700&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ece8e1,#0b141c);--panel:light-dark(#fffdf9,#13202b);--ink:light-dark(#0f1923,#ece8e1);--mute:light-dark(#5a6670,#93a1ad);--line:light-dark(#d6d0c5,#23384a);--red:#ff4655;--teal:light-dark(#0c8a82,#3fd1c4);--navy:#0f1923}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans KR",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Oswald,"Noto Sans KR",sans-serif;line-height:1.1;margin:0}
+h2{font-size:22px;margin-bottom:12px}
+button,select,input{font:inherit;font-size:16px;color:inherit}
+:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 18px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+
+<style>
+header{background:var(--navy);color:#ece8e1;border-bottom:6px solid var(--red)}
+header .wrap{padding-top:26px;padding-bottom:22px;display:flex;flex-wrap:wrap;gap:14px 28px;align-items:end;justify-content:space-between}
+header h1{font-size:clamp(30px,5vw,48px);font-weight:700}
+header p{margin:6px 0 0;color:#b8c2ca;font-size:15px}
+.presets{display:flex;flex-wrap:wrap;gap:8px}
+.presets button{background:transparent;border:1px solid #3a5368;color:#ece8e1;padding:9px 14px;min-height:44px;cursor:pointer}
+.presets button:hover{border-color:var(--red);background:#ff465522}
+.presets button.main{background:var(--red);border-color:var(--red);font-weight:700}
+.save{display:flex;flex-wrap:wrap;gap:6px}
+.save input{min-height:44px;padding:8px 10px;background:#16232f;border:1px solid #3a5368;color:#ece8e1;width:min(260px,100%)}
+.saved{flex-basis:100%;display:flex;flex-wrap:wrap;gap:6px}
+.saved:empty::before{content:"저장한 상황이 여기에 쌓입니다. 직접 만든 상황을 이름 붙여 저장해 두고 다시 불러오세요.";color:#8fa0ad;font-size:14px}
+.chip{display:flex;border:1px solid #3a5368}
+.chip button{background:transparent;border:0;color:#ece8e1;min-height:40px;padding:6px 12px;cursor:pointer;font-size:14px}
+.chip button+button{border-left:1px solid #3a5368;color:#ff8a94;padding:6px 10px}
+.chip button:hover{background:#ff465522}
+</style>
+<header><div class="wrap">
+ <div><h1>상황별 전략 승률 시뮬레이터</h1>
+ <p>VALORANT 패치 13.11 · 요원 30명 · 경기 밖 복기와 연습용 도구</p></div>
+ <div class="presets">
+  <button id="rand" class="main">랜덤 상황 뽑기</button>
+  <form id="saveForm" class="save"><input id="saveName" maxlength="24" placeholder="상황 이름 (예: 바인드 B 리테이크)" aria-label="저장할 상황 이름"><button type="submit">현재 상황 저장</button></form>
+ </div>
+ <div class="saved" id="saved" aria-label="저장한 상황"></div>
+</div></header>
+
+<style>
+main.wrap{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:22px;padding-top:22px;padding-bottom:30px}
+@media(max-width:900px){main.wrap{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--panel);border:1px solid var(--line);padding:18px}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.field label{display:block;font-size:13px;color:var(--mute);margin-bottom:4px}
+.field select,.field input[type=number]{width:100%;min-height:44px;padding:8px 10px;background:var(--bg);border:1px solid var(--line)}
+.seg{display:flex;border:1px solid var(--line)}
+.seg button{flex:1;min-height:44px;background:var(--bg);border:0;cursor:pointer}
+.seg button.on{background:var(--red);color:#fff;font-weight:700}
+.range{display:flex;align-items:center;gap:10px}
+.range input{flex:1;accent-color:var(--red);min-height:44px}
+.range output{font-family:Oswald;font-size:20px;min-width:3.2em;text-align:end}
+.teams{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:14px}
+@media(max-width:560px){.teams{grid-template-columns:minmax(0,1fr)}}
+.team h3{font-size:18px;display:flex;justify-content:space-between;align-items:baseline}
+.team h3 small{font-family:"Noto Sans KR";font-size:13px;color:var(--mute);font-weight:400}
+.team.me h3{color:var(--teal)}.team.op h3{color:var(--red)}
+.quick{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.quick button{flex:1;min-height:38px;background:var(--bg);border:1px solid var(--line);cursor:pointer;font-size:14px;padding:4px 6px}
+.quick button:hover{border-color:var(--ink)}
+.pl{display:grid;grid-template-columns:40px minmax(0,1fr) minmax(0,1fr);gap:5px;margin-bottom:8px;align-items:center}
+.pl{grid-template-areas:"n g g" ". w a";padding-bottom:8px;border-bottom:1px solid var(--line)}
+.pl .al{grid-area:n}.pl .g{grid-area:g;font-weight:500}.pl .w{grid-area:w}.pl .a{grid-area:a}
+.comp{display:flex;flex-wrap:wrap;gap:4px;margin:2px 0 8px;font-size:13px}
+.comp span{padding:2px 8px;background:var(--bg);border:1px solid var(--line)}
+.comp span.warn{border-color:var(--red);color:var(--red)}
+.pl select{min-height:40px;padding:4px 6px;background:var(--bg);border:1px solid var(--line);font-size:14px;width:100%}
+.pl.dead select{opacity:.35}
+.al{display:flex;align-items:center;gap:4px;font-family:Oswald;cursor:pointer;min-height:40px}
+.al input{width:18px;height:18px;accent-color:var(--teal)}
+.op .al input{accent-color:var(--red)}
+.money{font-size:13px;color:var(--mute);margin-top:4px}
+</style>
+<main class="wrap">
+<section class="card" aria-label="상황 입력">
+ <h2>라운드 상황</h2>
+ <div class="grid2">
+  <div class="field"><label for="map">맵 (경쟁전 맵 풀)</label><select id="map"></select></div>
+  <div class="field"><label>우리 팀</label><div class="seg" id="side"><button data-v="atk">공격</button><button data-v="def">수비</button></div></div>
+  <div class="field"><label>단계</label><div class="seg" id="phase"><button data-v="pre">설치 전</button><button data-v="post">설치 후</button></div></div>
+  <div class="field" id="siteBox"><label for="site">설치된 사이트</label><select id="site"></select></div>
+  <div class="field" id="timeBox" style="grid-column:1/-1"><label for="time" id="timeLbl">남은 라운드 시간</label><div class="range"><input type="range" id="time" min="0" max="100" value="62"><output id="timeOut">62초</output></div></div>
+ </div>
+ <div class="teams">
+  <div class="team me"><h3>우리 팀 <small id="meSum"></small></h3>
+   <div class="quick" data-t="me"><button data-b="eco">에코</button><button data-b="half">하프</button><button data-b="force">포스</button><button data-b="full">풀바이</button></div>
+   <div class="comp" id="meComp"></div>
+   <div id="meRows"></div>
+   <div class="field"><label for="uMe">유틸 남은 정도</label><div class="range"><input type="range" id="uMe" min="0" max="100" value="60"><output id="uMeOut">60%</output></div></div>
+  </div>
+  <div class="team op"><h3>상대 팀 <small id="opSum"></small></h3>
+   <div class="quick" data-t="op"><button data-b="eco">에코</button><button data-b="half">하프</button><button data-b="force">포스</button><button data-b="full">풀바이</button></div>
+   <div class="comp" id="opComp"></div>
+   <div id="opRows"></div>
+   <div class="field"><label for="uOp">유틸 남은 정도</label><div class="range"><input type="range" id="uOp" min="0" max="100" value="70"><output id="uOpOut">70%</output></div></div>
+  </div>
+ </div>
+</section>
+
+<style>
+.res{position:sticky;top:12px;align-self:start}
+@media(max-width:900px){.res{position:static}}
+.verdict{border-left:6px solid var(--red);padding:4px 0 4px 14px;margin-bottom:16px}
+.verdict b{display:block;font-family:Oswald,"Noto Sans KR";font-size:clamp(22px,3vw,30px);line-height:1.15}
+.verdict span{color:var(--mute);font-size:15px}
+.row{margin-bottom:12px}
+.row .top{display:flex;justify-content:space-between;gap:10px;font-size:15px}
+.row .top em{font-style:normal;font-family:Oswald;font-size:19px;white-space:nowrap}
+.bar{height:12px;background:var(--bg);border:1px solid var(--line);margin:3px 0}
+.bar i{display:block;height:100%;background:var(--teal)}
+.row.best .bar i{background:var(--red)}
+.row.best .top span{font-weight:700}
+.row small{color:var(--mute);font-size:13px}
+.factors{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:18px 0 6px}
+.factors div{background:var(--bg);padding:10px 12px;border:1px solid var(--line)}
+.factors b{display:block;font-family:Oswald;font-size:22px}
+.factors span{font-size:13px;color:var(--mute)}
+.note{font-size:13px;color:var(--mute);margin:10px 0 0}
+</style>
+<section class="card res" aria-live="polite">
+ <h2>전략별 예상 승률</h2>
+ <div class="verdict" id="verdict"><b>계산 중…</b><span></span></div>
+ <div id="rows"></div>
+ <div class="factors" id="factors"></div>
+ <p class="note" id="oppNote"></p>
+ <p class="note">승률은 실제 경기 기록이 아니라 화력·인원·요원 조합·유틸·시간에 가중치를 준 규칙 기반 모델로 상황마다 수천 번 돌려 얻은 추정값입니다. 무기 가격과 맵 풀은 실제 데이터이고, 무기 화력 점수, 역할군별 보정, 맵별 회전 시간은 직접 정한 추정치예요. 요원은 역할군(전략가 연막, 척후대 정보, 감시자 고정, 듀얼리스트 진입)과 라인업·리테이크 도구 보유 여부로 반영됩니다. 아래 고급 설정에서 가중치를 바꿀 수 있습니다.</p>
+</section>
+</main>
+
+<style>
+.hist{background:var(--navy);color:#ece8e1;padding:28px 0 34px;margin-bottom:22px;border-top:6px solid var(--red)}
+.hist h2{font-size:clamp(24px,3.4vw,34px)}
+.hist .lead{color:#b8c2ca;margin:6px 0 16px;max-width:70ch}
+.rid{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(0,1.2fr) minmax(0,1.3fr) minmax(0,.9fr) auto;gap:10px;align-items:end}
+@media(max-width:700px){.rid{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.rid div:first-child{grid-column:1/-1}.rid button{grid-column:1/-1}}
+.rid label{display:block;font-size:13px;color:#9fb0bc;margin-bottom:4px}
+.rid input,.rid select{width:100%;min-height:48px;padding:8px 12px;background:#16232f;border:1px solid #3a5368;color:#ece8e1}
+.rid input{font-size:18px}
+.rid button{min-height:48px;padding:8px 22px;background:var(--red);border:0;color:#fff;font-weight:700;cursor:pointer}
+.rid button:disabled{opacity:.6;cursor:wait}
+.alt{margin-top:6px}.alt summary{font-size:16px;font-family:"Noto Sans KR";color:#b8c2ca}
+.steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:16px}
+@media(max-width:760px){.steps{grid-template-columns:minmax(0,1fr)}}
+.steps div{border:1px solid #2d465a;padding:12px 14px;font-size:15px}
+.steps b{display:block;font-family:Oswald;color:var(--red);font-size:18px}
+.steps code{background:#1d2e3c;padding:1px 6px}
+.drop{border:2px dashed #3d5a70;padding:22px;text-align:center;cursor:pointer;font-size:16px}
+.drop.over,.drop:hover{border-color:var(--red);background:#ff465514}
+.drop input{display:none}
+.hist .panel{background:#13202b;border:1px solid #2d465a;padding:16px;margin-top:16px}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+@media(max-width:700px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.kpis div{border:1px solid #2d465a;padding:12px}
+.kpis b{display:block;font-family:Oswald;font-size:30px;line-height:1.1}
+.kpis span{font-size:13px;color:#9fb0bc}
+.tabs{display:flex;flex-wrap:wrap;gap:6px;margin:16px 0 10px}
+.tabs button{background:transparent;border:1px solid #3a5368;color:#ece8e1;min-height:40px;padding:6px 12px;cursor:pointer}
+.tabs button.on{background:var(--red);border-color:var(--red)}
+.cal{display:grid;gap:8px}
+.cal .r{display:grid;grid-template-columns:5.5em minmax(0,1fr) 9em;gap:10px;align-items:center;font-size:14px}
+.cal .bars{display:grid;gap:3px}
+.cal .bars i{display:block;height:10px}
+.cal .p{background:#3fd1c4}.cal .a{background:var(--red)}
+.legend{font-size:13px;color:#9fb0bc;margin-bottom:8px}
+.legend i{display:inline-block;width:12px;height:10px;margin:0 4px 0 10px;vertical-align:middle}
+.hist table{width:100%;border-collapse:collapse;font-size:14px}
+.hist th,.hist td{text-align:start;padding:7px 8px;border-bottom:1px solid #2d465a}
+.hist th{color:#9fb0bc;font-weight:500}
+.pos{color:#3fd1c4}.neg{color:#ff8a94}
+.hist td button{background:transparent;border:1px solid #3a5368;color:#ece8e1;min-height:36px;padding:4px 10px;cursor:pointer}
+.hist td button:hover{border-color:var(--red)}
+.rlist{max-height:520px;overflow:auto}
+.hist .note{color:#9fb0bc}
+.prog{height:6px;background:#1d2e3c;margin-top:10px}.prog i{display:block;height:100%;width:0;background:var(--red)}
+</style>
+<section class="hist" id="history" aria-label="전적 비교">
+ <div class="wrap">
+  <h2>내 전적과 비교하기</h2>
+  <p class="lead">Riot ID를 넣으면 최근 경쟁전과 일반전을 불러옵니다. 실제 경기의 라운드마다 시작 시점, 첫 킬 직후, 스파이크 설치 직후 상황을 다시 만들고, 시뮬레이터가 예측한 승률과 실제 결과를 나란히 봅니다.</p>
+  <form class="rid" id="ridForm">
+   <div><label for="rid">Riot ID</label><input id="rid" placeholder="이름#태그" autocomplete="off" required></div>
+   <div><label for="rreg">지역</label><select id="rreg"><option value="kr">한국 (kr)</option><option value="ap">아시아·태평양 (ap)</option><option value="na">북미 (na)</option><option value="eu">유럽 (eu)</option><option value="br">브라질 (br)</option><option value="latam">중남미 (latam)</option></select></div>
+   <div><label for="rmode">모드</label><select id="rmode"><option value="all">경쟁전 + 일반전</option><option value="competitive">경쟁전만</option><option value="unrated">일반전만</option></select></div>
+   <div><label for="rcnt">최근 경기 수</label><select id="rcnt"><option>5</option><option selected>10</option><option>20</option></select></div>
+   <button type="submit">전적 불러오기</button>
+  </form>
+  <p class="note">비밀번호나 키는 필요 없습니다. Riot ID로 공개 조회되는 전적 정보만 씁니다.</p>
+  <details class="alt"><summary>파일로 넣기 (서버 없이 쓰는 방법)</summary>
+   <p class="note">valorant_fetch.py 로 받은 valorant_matches.json 을 넣어도 됩니다.</p>
+   <label class="drop" id="drop"><input type="file" id="file" accept=".json,application/json">valorant_matches.json 을 여기에 끌어다 놓거나 눌러서 고르세요</label>
+  </details>
+  <div class="prog" id="prog" hidden><i></i></div>
+  <p class="note" id="histMsg"></p>
+  <div id="histOut" hidden>
+   <div class="kpis" id="kpis"></div>
+   <div class="tabs" id="modeTabs"><button data-m="all" class="on">전체 모드</button><button data-m="competitive">경쟁전</button><button data-m="unrated">일반전</button></div>
+   <div class="panel"><h3 style="font-size:20px;margin-bottom:6px">경쟁전 대 일반전</h3><div class="scroll"><table class="stack" id="modes"></table></div><p class="note">기대 승률은 라운드 시작 시점 예측의 평균입니다. 실제가 기대보다 높으면 장비·인원 조건에 비해 잘 이긴 거예요.</p></div>
+   <div class="tabs" id="cpTabs"><button data-c="all" class="on">전체 시점</button><button data-c="start">라운드 시작</button><button data-c="fk">첫 킬 직후</button><button data-c="plant">설치 직후</button></div>
+   <div class="panel"><h3 style="font-size:20px;margin-bottom:6px">예측 정확도</h3><div class="legend"><i class="p" style="background:#3fd1c4"></i>시뮬레이터 예측 평균<i style="background:#ff4655"></i>실제 승률</div><div class="cal" id="cal"></div><p class="note" id="brier"></p></div>
+   <div class="panel"><h3 style="font-size:20px;margin-bottom:6px">상황별로 보면</h3><div class="scroll"><table class="stack" id="cats"></table></div><p class="note">기대 승수는 예측 승률을 더한 값입니다. 실제가 기대보다 많으면 그 상황에서 모델보다 잘한 거예요.</p></div>
+   <div class="panel"><h3 style="font-size:20px;margin-bottom:6px">라운드별 기록</h3><div class="rlist scroll"><table class="stack" id="rounds"></table></div><p class="note">불러오기를 누르면 그 순간 상황이 위 시뮬레이터에 들어가서 전략별 승률을 볼 수 있습니다. 유틸 남은 정도는 전적에 없어서 시점별 추정치(70% / 55% / 40%)를 넣습니다.</p></div>
+  </div>
+ </div>
+</section>
+
+<style>
+.lower{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:22px;padding-bottom:40px}
+@media(max-width:900px){.lower{grid-template-columns:minmax(0,1fr)}}
+.eco-out{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:14px}
+.eco-out div{padding:12px;border:1px solid var(--line);background:var(--bg)}
+.eco-out b{display:block;font-family:Oswald;font-size:26px}
+.eco-out p{margin:4px 0 0;font-size:14px}
+.eco-tip{margin-top:12px;padding:12px 14px;background:var(--navy);color:#ece8e1;font-size:15px}
+details summary{cursor:pointer;font-family:Oswald;font-size:20px;min-height:44px;display:flex;align-items:center}
+.adv{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:10px}
+.adv p{grid-column:1/-1;margin:0;font-size:13px;color:var(--mute)}
+.data table{width:100%;border-collapse:collapse;font-size:14px;margin-top:8px}
+.data td,.data th{text-align:start;padding:5px 6px;border-bottom:1px solid var(--line)}
+.data th{color:var(--mute);font-weight:500}
+</style>
+<div class="wrap lower">
+ <section class="card">
+  <h2>다음 라운드 경제 계산</h2>
+  <div class="grid2">
+   <div class="field"><label for="cred">우리 팀 평균 크레딧 (이번 라운드 구매 후)</label><input type="number" id="cred" min="0" max="9000" step="50" value="1200"></div>
+   <div class="field"><label for="streak">지금까지 연패 수</label><select id="streak"><option value="0">0 (직전 라운드 승리)</option><option value="1">1연패</option><option value="2" selected>2연패</option><option value="3">3연패 이상</option></select></div>
+  </div>
+  <div class="eco-out" id="ecoOut"></div>
+  <div class="eco-tip" id="ecoTip"></div>
+  <p class="note">승리 3,000 · 패배 1,900/2,400/2,900 (연패마다 증가) · 킬 200 · 설치 시 공격 전원 300 · 최대 9,000. 공격팀이 설치 못 하고 진 라운드에 살아남은 사람, 폭파 후 살아남은 수비는 패배 보너스 대신 1,000을 받습니다.</p>
+ </section>
+ <section class="card">
+  <details>
+   <summary>고급 설정 (모델 가중치)</summary>
+   <div class="adv">
+    <div class="field"><label for="pAngle">수비 각 우위 (설치 전)</label><input type="number" id="pAngle" step="0.01" value="1.18"></div>
+    <div class="field"><label for="pPost">공격 포스트플랜트 우위</label><input type="number" id="pPost" step="0.01" value="1.10"></div>
+    <div class="field"><label for="pTrade">트레이드 확률</label><input type="number" id="pTrade" step="0.01" min="0" max="1" value="0.35"></div>
+    <div class="field"><label for="pNum">인원 1명당 보정</label><input type="number" id="pNum" step="0.01" value="0.07"></div>
+    <div class="field"><label for="pForm">라운드별 컨디션 편차</label><input type="number" id="pForm" step="0.05" min="0" max="1" value="0.35"></div>
+    <div class="field"><label for="pK">교전 결정력 (지수)</label><input type="number" id="pK" step="0.1" value="2.2"></div>
+    <div class="field"><label for="pLuck">에임 변수 (헤드샷 한 방 확률)</label><input type="number" id="pLuck" step="0.01" min="0" max="0.3" value="0.07"></div>
+    <div class="field"><label for="pForm">라운드별 컨디션 편차</label><input type="number" id="pForm" step="0.05" min="0" max="1" value="0.35"></div>
+    <div class="field"><label for="pN">전략당 시뮬레이션 횟수</label><input type="number" id="pN" step="500" min="500" max="20000" value="4000"></div>
+    <p>값이 1보다 크면 그쪽이 1:1 교전에서 유리합니다. 지수가 클수록 화력 차이가 결과에 더 크게 반영돼요.</p>
+   </div>
+  </details>
+  <details class="data">
+   <summary>적용된 게임 데이터</summary>
+   <p class="note">패치 13.11(2026년 12월 1일) 기준. 경쟁전 맵 풀은 13.08(2026년 10월 13일)에 정해진 7개.</p>
+   <div class="scroll"><table id="wTable"><thead><tr><th>무기</th><th>가격</th><th>화력 점수 (추정)</th></tr></thead><tbody></tbody></table></div>
+  </details>
+ </section>
+</div>
+
+<script>
+{
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const WEAP=[["Classic",0,.45],["Shorty",300,.50],["Frenzy",450,.53],["Ghost",500,.58],["Bandit",600,.60],["Sheriff",800,.63],["Stinger",1100,.68],["Spectre",1600,.75],["Ares",1600,.74],["Judge",1850,.71],["Bulldog",2050,.82],["Guardian",2250,.84],["Outlaw",2400,.86],["Phantom",2900,1],["Vandal",2900,1],["Warden",2900,.97],["Odin",3200,.87],["Operator",4700,1.07]];
+const ARM=[["방어구 없음",0,.84],["라이트 400",400,.92],["리젠 650",650,.95],["헤비 1000",1000,1]];
+const MAPS=[["Abyss","어비스",2,14],["Bind","바인드",2,17],["Corrode","코로드",2,13],["Haven","헤이븐",3,14],["Lotus","로터스",3,13],["Summit","서밋",2,13],["Sunset","선셋",2,12],
+ ["Ascent","어센트",2,14,1],["Split","스플릿",2,14,1],["Pearl","펄",2,14,1],["Breeze","브리즈",2,16,1],["Icebox","아이스박스",2,14,1],["Fracture","프랙처",2,13,1]]; // 5th=1: out of current ranked pool
+const BUY={eco:[[0,0],[0,0],[0,0],[3,0],[0,1]],half:[[7,1],[7,1],[12,1],[5,1],[7,1]],force:[[10,1],[11,1],[7,1],[10,1],[12,1]],full:[[14,3],[13,3],[14,3],[17,3],[13,3]],pistol:[[3,0],[0,1],[2,0],[5,0],[0,1]]};
+const LOSS=[1900,2400,2900,2900];
+const st={map:4,side:'atk',phase:'pre',site:'A',time:62,spike:35};
+
+const mOpt=(m,i)=>`<option value="${i}">${m[1]} ${m[0]} · 사이트 ${m[2]}개</option>`;
+$('#map').innerHTML=`<optgroup label="현재 경쟁전 맵 풀">${MAPS.map((m,i)=>m[4]?'':mOpt(m,i)).join('')}</optgroup><optgroup label="맵 풀 밖 (전적 불러오기용)">${MAPS.map((m,i)=>m[4]?mOpt(m,i):'').join('')}</optgroup>`;
+$('#wTable tbody').innerHTML=WEAP.map(w=>`<tr><td>${w[0]}</td><td>${w[1].toLocaleString()}</td><td>${w[2].toFixed(2)}</td></tr>`).join('')+ARM.map(a=>`<tr><td>${a[0].replace(/ \d+/,'')}</td><td>${a[1].toLocaleString()}</td><td>×${a[2].toFixed(2)}</td></tr>`).join('');
+// 30 agents, patch 13.11. role: D duelist, I initiator, C controller, S sentinel. tags: L post-plant lineups, R retake tools
+const ROLE={D:'듀얼리스트',I:'척후대',C:'전략가',S:'감시자'};
+const AG=[["Jett","D"],["Raze","D"],["Reyna","D"],["Phoenix","D"],["Neon","D"],["Yoru","D"],["Iso","D"],["Waylay","D"],["Hush","D"],
+ ["Sova","I","R"],["Breach","I","R"],["Skye","I","R"],["KAY/O","I","R"],["Fade","I","R"],["Gekko","I","LR"],["Tejo","I","LR"],
+ ["Omen","C"],["Brimstone","C","L"],["Viper","C","L"],["Astra","C","R"],["Harbor","C"],["Clove","C"],["Miks","C"],
+ ["Sage","S","R"],["Cypher","S"],["Killjoy","S","L"],["Chamber","S"],["Deadlock","S"],["Vyse","S"],["Veto","S"]];
+const agOpts=[..."DICS"].map(r=>`<optgroup label="${ROLE[r]}">${AG.map((a,k)=>a[1]===r?`<option value="${k}">${a[0]}</option>`:'').join('')}</optgroup>`).join('');
+const rowHTML=i=>`<div class="pl"><label class="al"><input type="checkbox" checked aria-label="${i+1}번 생존"><span>${i+1}</span></label><select class="g" aria-label="${i+1}번 요원">${agOpts}</select><select class="w" aria-label="${i+1}번 무기">${WEAP.map((w,k)=>`<option value="${k}">${w[0]} ${w[1]}</option>`).join('')}</select><select class="a" aria-label="${i+1}번 방어구">${ARM.map((a,k)=>`<option value="${k}">${a[0]}</option>`).join('')}</select></div>`;
+['me','op'].forEach(t=>$('#'+t+'Rows').innerHTML=[0,1,2,3,4].map(rowHTML).join(''));
+
+function setTeam(t,buy,alive){$$('#'+t+'Rows .pl').forEach((r,i)=>{const b=BUY[buy][i];r.querySelector('.w').value=b[0];r.querySelector('.a').value=b[1];if(alive!=null){r.querySelector('input').checked=i<alive}r.classList.toggle('dead',!r.querySelector('input').checked)})}
+function setAgents(t,names){$$('#'+t+'Rows .pl').forEach((r,i)=>{const g=r.querySelector('.g');g.value=AG.findIndex(a=>a[0]===names[i]);g.dataset.prev=g.value})}
+function readTeam(t){return $$('#'+t+'Rows .pl').map(r=>({al:r.querySelector('input').checked,g:+r.querySelector('.g').value,w:+r.querySelector('.w').value,a:+r.querySelector('.a').value}))}
+function writeTeam(t,arr){$$('#'+t+'Rows .pl').forEach((r,i)=>{const p=arr[i];r.querySelector('input').checked=p.al;r.querySelector('.g').value=p.g;r.querySelector('.g').dataset.prev=p.g;r.querySelector('.w').value=p.w;r.querySelector('.a').value=p.a;r.classList.toggle('dead',!p.al)})}
+const power=p=>WEAP[p.w][2]*ARM[p.a][2];
+// composition of alive players -> modifiers, scaled by remaining utility
+function comp(team,util){const al=team.filter(p=>p.al),n={D:0,I:0,C:0,S:0};let L=0,R=0;
+ al.forEach(p=>{const a=AG[p.g];n[a[1]]++;if((a[2]||'').includes('L'))L++;if((a[2]||'').includes('R'))R++});
+ const u=.4+.6*util/100,cap=(v,m)=>Math.min(v,m);
+ return{n,L,R,
+  entry:(cap(n.C,2)*.04+cap(n.I,2)*.035+cap(n.D,2)*.025)*u-(n.C?0:.05), // lowers defender angle edge when attacking
+  hold:(cap(n.S,2)*.035+cap(n.C,1)*.02)*u,                              // raises defender angle edge
+  post:(cap(n.S,1)*.03+cap(L,1)*.04)*u,                                 // attacker post-plant edge
+  retake:(cap(n.I,2)*.03+cap(n.C,1)*.02+cap(R,2)*.015)*u}}              // defender retake edge
+function compTags(t){const c=comp(readTeam(t),50),out=[...'DICS'].map(r=>`<span>${ROLE[r]} ${c.n[r]}</span>`);
+ const al=readTeam(t).filter(p=>p.al).map(p=>p.g);
+ if(!c.n.C&&al.length)out.push('<span class="warn">전략가 없음: 연막 없이 진입</span>');
+ if(new Set(al).size<al.length)out.push('<span class="warn">요원 중복</span>');
+ $('#'+t+'Comp').innerHTML=out.join('')}
+
+function setSeg(id,v){$$('#'+id+' button').forEach(b=>b.classList.toggle('on',b.dataset.v===v))}
+function sites(){return ['A','B','C'].slice(0,MAPS[st.map][2])}
+function syncUI(){
+ setSeg('side',st.side);setSeg('phase',st.phase);
+ const S=sites();if(!S.includes(st.site))st.site='A';
+ $('#site').innerHTML=S.map(s=>`<option ${s===st.site?'selected':''}>${s}</option>`).join('');
+ $('#siteBox').style.visibility=st.phase==='post'?'visible':'hidden';
+ const t=$('#time');
+ if(st.phase==='pre'){t.max=100;t.value=st.time;$('#timeLbl').textContent='남은 라운드 시간'}else{t.max=45;t.value=st.spike;$('#timeLbl').textContent='스파이크 폭파까지 남은 시간'}
+ $('#timeOut').textContent=t.value+'초';
+ $('#map').value=st.map;
+}
+function start(){Object.assign(st,{map:4,side:'atk',phase:'pre',site:'A',time:62,spike:35});setTeam('me','full',4);setTeam('op','full',5);[3,4].forEach(i=>{const r=$$('#opRows .pl')[i];r.querySelector('.w').value=7;r.querySelector('.a').value=1});setAgents('me',['Jett','Sova','Omen','Killjoy','Raze']);setAgents('op',['Neon','Fade','Viper','Cypher','Tejo']);uSet(60,70);eco(1200,2)}
+// random but plausible situation
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+function randComp(){const need=[pick(AG.filter(a=>a[1]==='C'))];const rest=shuffleArr(AG.filter(a=>!need.includes(a)));if(Math.random()<.8)need.push(rest.find(a=>a[1]==='I'));return shuffleArr(need.concat(rest.filter(a=>!need.includes(a)).slice(0,5-need.length))).map(a=>a[0])}
+function shuffleArr(a){a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
+function randomize(){
+ st.map=Math.floor(Math.random()*7);st.side=pick(['atk','def']);st.phase=Math.random()<.7?'pre':'post';
+ st.site=pick(sites());st.time=20+Math.floor(Math.random()*81);st.spike=8+Math.floor(Math.random()*38);
+ const pistol=Math.random()<.12,bt=()=>pistol?'pistol':pick(['eco','half','force','full','full','full']);
+ const aliveN=()=>pick(st.phase==='pre'?[5,5,5,4,4,3]:[1,2,2,3,3,4]);
+ ['me','op'].forEach(t=>{setTeam(t,bt(),aliveN());setAgents(t,randComp())});
+ uSet(10*(2+Math.floor(Math.random()*8)),10*(2+Math.floor(Math.random()*8)));eco(50*Math.floor(Math.random()*60),Math.floor(Math.random()*4))}
+// saved situations (this browser only)
+const KEY='valsim.saved.v1';
+const loadSaved=()=>{try{return JSON.parse(localStorage.getItem(KEY))||[]}catch(e){return[]}};
+const storeSaved=l=>{try{localStorage.setItem(KEY,JSON.stringify(l))}catch(e){}};
+let saved=loadSaved();
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function snapshot(name){return{name,st:{...st},me:readTeam('me'),op:readTeam('op'),u:[+$('#uMe').value,+$('#uOp').value],c:+$('#cred').value,s:+$('#streak').value}}
+function restore(x){Object.assign(st,x.st);writeTeam('me',x.me);writeTeam('op',x.op);uSet(...x.u);eco(x.c,x.s)}
+function drawSaved(){$('#saved').innerHTML=saved.map((x,i)=>`<div class="chip"><button data-l="${i}">${esc(x.name)}</button><button data-d="${i}" aria-label="${esc(x.name)} 삭제">×</button></div>`).join('')}
+function uSet(a,b){$('#uMe').value=a;$('#uOp').value=b;$('#uMeOut').textContent=a+'%';$('#uOpOut').textContent=b+'%'}
+function eco(c,s){$('#cred').value=c;$('#streak').value=s}
+
+/* ---------- simulation engine ---------- */
+let P={};
+const rnd=n=>Math.floor(Math.random()*n);
+const win=(x,y)=>{const a=x**P.k,b=y**P.k;return P.luck+(1-2*P.luck)*a/(a+b)};
+const gauss=()=>Math.sqrt(-2*Math.log(1-Math.random()))*Math.cos(2*Math.PI*Math.random());
+const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=rnd(i+1);[a[i],a[j]]=[a[j],a[i]]}return a};
+// A = attackers, B = defenders. advA multiplies attacker duel strength.
+function battle(A,B,advA,o){let el=0;
+ while(A.length&&el<o.time){
+  if(o.rb&&o.rb.length&&el>=o.at)B.push(...o.rb.splice(0));
+  if(!B.length){if(o.wait&&o.rb&&o.rb.length){el=o.at;continue}break}
+  if(o.ninja&&Math.random()<o.ninja){o.ninjaDone=true;break}
+  const i=rnd(A.length),j=rnd(B.length),nf=Math.min(1.6,Math.max(.6,1+P.num*(A.length-B.length)));
+  if(Math.random()<win(A[i]*advA*nf,B[j])){B.splice(j,1);o.c.ka++;
+   if(B.length&&Math.random()<P.trade){const j2=rnd(B.length);if(Math.random()<win(B[j2]*1.1,A[i]*advA)){A.splice(i,1);o.c.kd++}}}
+  else{A.splice(i,1);o.c.kd++;
+   if(A.length&&Math.random()<P.trade){const i2=rnd(A.length);if(Math.random()<win(A[i2]*advA*1.1,B[j])){B.splice(j,1);o.c.ka++}}}
+  el+=3}
+ return el}
+function post(A,D,spike,a,d,x,c){
+ if(d.t==='save'){c.save=1;return true}
+ if(!D.length)return true;
+ if(!A.length)return spike<7;
+ let s=spike,adv=P.post+(x.uA-x.uD)/100*.12+x.cA.post-x.cD.retake-(d.bonus||0);
+ if(d.t==='group'){s-=6;adv-=.07}
+ if(a.t==='off')adv+=.06;
+ if(s<7)return true;
+ const o={time:s-7,c,wait:true};let B=D;
+ if(d.t==='fast'&&D.length>1){const h=Math.ceil(D.length/2);B=D.slice(0,h);o.rb=D.slice(h);o.at=6}
+ if(a.t==='off')o.ninja=.05;
+ battle(A,B,Math.max(.85,adv),o);
+ if(o.ninjaDone)return false;
+ const left=B.length+(o.rb?o.rb.length:0);
+ return !( !A.length&&left)}
+function pre(A,D,a,d,x,c){
+ if(!A.length)return false;if(!D.length){c.plant=1;return true}
+ let t=x.time,uA=x.uA,rot=x.rot;const S=x.S;
+ if(d.t==='aggro'&&D.length>1){const i=rnd(A.length),j=D.length-1;if(Math.random()<win(A[i],D[j]*1.05)){D.pop();c.ka++}else{A.splice(i,1);c.kd++}t-=6;if(!A.length)return false}
+ let info=0;
+ if(a.t==='default'){for(let k=0;k<2&&A.length&&D.length;k++){const i=rnd(A.length),j=rnd(D.length);if(Math.random()<win(A[i],D[j]*1.05)){D.splice(j,1);c.ka++}else{A.splice(i,1);c.kd++}}t-=28;info=.04;if(!A.length)return false;if(!D.length){c.plant=1;return true}}
+ const target=a.s||S[rnd(S.length)];
+ let share=S.length===2?.4:.3;
+ if(d.t==='stack')share=d.s===target?.8:.1;
+ if(d.t==='retake')share=.12;
+ const n=D.length,e=n*share;let nT=Math.min(n,Math.floor(e)+(Math.random()<e%1?1:0));
+ if(a.t==='fake'){uA*=.7;t-=14;if(nT>0&&Math.random()<.55)nT--;rot+=6}
+ t-={exec:16,split:22,fake:16,default:14}[a.t];
+ if(t<=4)return false;
+ const adv=Math.max(.85,P.angle-(uA-x.uD)/100*.15-x.cA.entry*(uA/Math.max(1,x.uA))+x.cD.hold-(a.t==='split'?.08:0)-info);
+ const site=D.slice(0,nT),rest=D.slice(nT);
+ if(site.length){t-=battle(A,site,1/adv,{time:t-4,rb:rest,at:rot,c})}
+ if(!A.length||t<4)return false;
+ c.plant=1;
+ return post(A,site.concat(rest),45,{t:'hold'},{t:'group',bonus:d.t==='retake'?.06:0},x,c)}
+
+const oppAtk=S=>{const r=Math.random(),i=rnd(S.length),x=S[i];if(r<.45)return{t:'exec',s:x};if(r<.65)return{t:'split',s:x};if(r<.9)return{t:'default'};return{t:'fake',s:x,f:S[(i+1)%S.length]}};
+const oppDef=S=>{const r=Math.random();if(r<.6)return{t:'standard'};if(r<.8)return{t:'stack',s:S[rnd(S.length)]};if(r<.9)return{t:'aggro'};return{t:'retake'}};
+const oppAtkPost=()=>({t:Math.random()<.6?'hold':'off'});
+const oppDefPost=()=>{const r=Math.random();return{t:r<.65?'group':r<.92?'fast':'save'}};
+
+function strats(S){const L=[];
+ if(st.phase==='pre'){
+  if(st.side==='atk'){S.forEach(x=>L.push({t:'exec',s:x,n:`${x} 사이트 빠른 진입`}));S.forEach(x=>L.push({t:'split',s:x,n:`${x} 스플릿 (양방향 진입)`}));S.forEach((x,i)=>{const f=S[(i+1)%S.length];L.push({t:'fake',s:x,f,n:`${f} 페이크 → ${x} 진입`})});L.push({t:'default',n:'디폴트로 정보 얻고 늦은 진입'})}
+  else{L.push({t:'standard',n:'기본 수비 (사이트별 분산)'});S.forEach(x=>L.push({t:'stack',s:x,n:`${x} 스택 (한 사이트에 몰기)`}));L.push({t:'aggro',n:'한 명 푸시해서 정보 싸움'});L.push({t:'retake',n:'사이트 내주고 모여서 리테이크'})}}
+ else{
+  if(st.side==='atk'){L.push({t:'hold',n:'사이트 안에서 크로스 잡고 홀드'});L.push({t:'off',n:'사이트 밖에서 시간 끌기·라인업'})}
+  else{L.push({t:'group',n:'모여서 유틸 쓰고 리테이크'});L.push({t:'fast',n:'바로 들어가는 빠른 리테이크'});L.push({t:'save',n:'세이브 (총 지키고 다음 라운드)'})}}
+ return L}
+
+function getP(){return{angle:+$('#pAngle').value||1.18,post:+$('#pPost').value||1.1,trade:+$('#pTrade').value,num:+$('#pNum').value,k:+$('#pK').value||2.2,luck:Math.min(.3,Math.max(0,+$('#pLuck').value)),form:Math.min(1,Math.max(0,+$('#pForm').value))}}
+// win chance of "me" in a situation where both teams play a typical mix of strategies
+function evalSit(z,N){
+ const mS=z.me.filter(p=>p.al).map(power),oS=z.op.filter(p=>p.al).map(power),atk=z.side==='atk',m=MAPS[z.map],S=['A','B','C'].slice(0,m[2]);
+ const cMe=comp(z.me,z.uMe),cOp=comp(z.op,z.uOp);
+ const x={S,rot:m[3],time:z.time,uA:atk?z.uMe:z.uOp,uD:atk?z.uOp:z.uMe,cA:atk?cMe:cOp,cD:atk?cOp:cMe};let w=0;
+ for(let i=0;i<N;i++){const fa=Math.exp(P.form*gauss()),fd=Math.exp(P.form*gauss()),A=(atk?mS:oS).map(v=>v*fa),D=shuffle((atk?oS:mS).map(v=>v*fd)),c={ka:0,kd:0,plant:0};
+  const aw=z.phase==='pre'?pre(A,D,oppAtk(S),oppDef(S),x,c):post(A,D,z.spike,oppAtkPost(),oppDefPost(),x,c);
+  if(atk?aw:!aw)w++}
+ return w/N}
+function run(){
+ P=getP();
+ const N=Math.min(20000,Math.max(500,+$('#pN').value||4000));
+ const me=readTeam('me'),op=readTeam('op');
+ const mS=me.filter(p=>p.al).map(power),oS=op.filter(p=>p.al).map(power);
+ const S=sites(),m=MAPS[st.map],atk=st.side==='atk';
+ const uMe=+$('#uMe').value,uOp=+$('#uOp').value;
+ const cMe=comp(me,uMe),cOp=comp(op,uOp);
+ const x={S,rot:m[3],time:st.time,uA:atk?uMe:uOp,uD:atk?uOp:uMe,cA:atk?cMe:cOp,cD:atk?cOp:cMe};
+ const streak=+$('#streak').value;
+ const res=strats(S).map(s=>{let w=0,k=0,pl=0,sv=0,sav=0;
+  for(let i=0;i<N;i++){const fa=Math.exp(P.form*gauss()),fd=Math.exp(P.form*gauss()),A=(atk?mS:oS).map(v=>v*fa),D=shuffle((atk?oS:mS).map(v=>v*fd)),c={ka:0,kd:0,plant:0};let aw;
+   if(st.phase==='pre'){aw=atk?pre(A,D,s,oppDef(S),x,c):pre(A,D,oppAtk(S),s,x,c)}
+   else{c.plant=1;aw=atk?post(A,D,st.spike,s,oppDefPost(),x,c):post(A,D,st.spike,oppAtkPost(),s,x,c)}
+   const myW=atk?aw:!aw;if(myW)w++;k+=atk?c.ka:c.kd;pl+=c.plant;sv+=atk?mS.length-c.kd:mS.length-c.ka;sav+=c.save||0}
+  const p=w/N,kills=k/N,surv=sv/N;
+  const inc=p*3000+(1-p)*LOSS[Math.min(streak,3)]+kills*200/Math.max(1,mS.length)+(atk?pl/N*300:0);
+  return{n:s.n,t:s.t,p,ci:1.96*Math.sqrt(p*(1-p)/N),surv,inc}});
+ res.sort((a,b)=>b.p-a.p);
+ render(res,mS,oS,uMe,uOp)}
+
+function render(res,mS,oS,uMe,uOp){
+ const b=res[0],s2=res[1];
+ const close=s2&&b.p-s2.p<Math.max(.005,b.ci+s2.ci);
+ $('#verdict').innerHTML=`<b>${b.n} · ${(b.p*100).toFixed(1)}%</b><span>${!s2?'':close?`2위 “${s2.n}”와 차이가 오차 범위 안이라 둘 다 비슷한 선택입니다.`:`2위보다 ${((b.p-s2.p)*100).toFixed(1)}%p 높습니다.`}</span>`;
+ $('#rows').innerHTML=res.map((r,i)=>`<div class="row ${i?'':'best'}"><div class="top"><span>${r.n}</span><em>${(r.p*100).toFixed(1)}%</em></div><div class="bar"><i style="width:${(r.p*100).toFixed(1)}%"></i></div><small>±${(r.ci*100).toFixed(1)}%p · 라운드 끝 우리 생존 평균 ${r.surv.toFixed(1)}명 · 1인 기대 수입 ${Math.round(r.inc).toLocaleString()}</small></div>`).join('')+(res.some(r=>r.t==='save')?'<p class="note">세이브는 라운드를 포기하는 대신 살아남은 인원의 총과 방어구를 그대로 가져갑니다.</p>':'');
+ const sum=a=>a.reduce((x,y)=>x+y,0),avg=a=>a.length?sum(a)/a.length:0;
+ const cm=comp(readTeam('me'),uMe),co=comp(readTeam('op'),uOp),atk=st.side==='atk',pre=st.phase==='pre';
+ const ce=pre?(atk?cm.entry-co.hold:cm.hold-co.entry):(atk?cm.post-co.retake:cm.retake-co.post);
+ const why=[];
+ if(pre&&atk){why.push(cm.n.C?`전략가 ${cm.n.C}명 연막`:'연막 없음 (불리)');if(co.n.S)why.push(`상대 감시자 ${co.n.S}명 수비`)}
+ if(pre&&!atk){why.push(cm.n.S?`감시자 ${cm.n.S}명 사이트 고정`:'감시자 없음');if(co.n.I)why.push(`상대 척후대 ${co.n.I}명 정보`)}
+ if(!pre&&atk){why.push(cm.L?'포스트플랜트 라인업 요원 있음':'라인업 요원 없음');if(co.n.I)why.push(`상대 척후대 ${co.n.I}명 리테이크`)}
+ if(!pre&&!atk){why.push(cm.n.I?`척후대 ${cm.n.I}명 리테이크 정보`:'리테이크 정보 요원 없음');if(co.L)why.push('상대 라인업 요원 있음')}
+ const cTxt=why.join(' · ');compTags('me');compTags('op');
+ const fp=sum(oS)?sum(mS)/sum(oS):0;
+ $('#factors').innerHTML=[
+  [`${mS.length} 대 ${oS.length}`,'생존 인원'],
+  [`${fp.toFixed(2)}배`,'총 화력 (우리/상대)'],
+  [`${avg(mS).toFixed(2)} / ${avg(oS).toFixed(2)}`,'1인 평균 화력'],
+  [`${uMe-uOp>0?'+':''}${uMe-uOp}`,'유틸 차이 (우리−상대)'],
+  [`${ce>=0?'+':''}${(ce*100).toFixed(0)}%`,'요원 조합 보정 (교전 우위)'],
+  [cTxt,'조합에서 크게 작용한 요소']].map(f=>`<div><b>${f[0]}</b><span>${f[1]}</span></div>`).join('');
+ $('#oppNote').textContent=st.phase==='pre'?(st.side==='atk'?'상대 수비는 기본 분산 60%, 스택 20%, 공격적 푸시 10%, 리테이크 10%로 섞어서 가정했습니다.':'상대 공격은 빠른 진입 45%, 스플릿 20%, 디폴트 25%, 페이크 10%로 섞어서 가정했습니다.'):(st.side==='atk'?'상대 수비는 모여서 리테이크 65%, 빠른 리테이크 27%, 세이브 8%로 가정했습니다.':'상대 공격은 사이트 안 홀드 60%, 사이트 밖 플레이 40%로 가정했습니다.');
+ $('#meSum').textContent=`${mS.length}명 생존 · 장비 ${readTeam('me').filter(p=>p.al).reduce((s,p)=>s+WEAP[p.w][1]+ARM[p.a][1],0).toLocaleString()}`;
+ $('#opSum').textContent=`${oS.length}명 생존 · 장비 ${readTeam('op').filter(p=>p.al).reduce((s,p)=>s+WEAP[p.w][1]+ARM[p.a][1],0).toLocaleString()}`}
+
+function buyRec(c){if(c>=4500)return'풀바이: 라이플 + 헤비 + 유틸 전부';if(c>=3900)return'풀바이 가능, 유틸은 일부만';if(c>=2400)return'하프바이: 스펙터·불독·아웃로 + 라이트';if(c>=1600)return'포스는 되지만 지면 다음도 어려움';return'세이브 (클래식·스킬 정도만)'}
+function ecoCalc(){
+ const c=Math.max(0,Math.min(9000,+$('#cred').value||0)),s=+$('#streak').value;
+ const wC=Math.min(9000,c+3000),lC=Math.min(9000,c+LOSS[Math.min(s,3)]),nextLoss=LOSS[Math.min(s+1,3)];
+ $('#ecoOut').innerHTML=`<div><span class="money">이번 라운드 이기면</span><b>${wC.toLocaleString()}</b><p>${buyRec(wC)}</p></div><div><span class="money">이번 라운드 지면 (+${LOSS[Math.min(s,3)].toLocaleString()})</span><b>${lC.toLocaleString()}</b><p>${buyRec(lC)}</p></div>`;
+ const afterFull=lC-3900,twoAhead=afterFull+nextLoss;
+ $('#ecoTip').textContent=lC>=3900?(twoAhead>=3900?`져도 다음 라운드 풀바이 후 ${afterFull.toLocaleString()}이 남고, 그 라운드까지 져도 ${twoAhead.toLocaleString()}로 또 풀바이할 수 있습니다.`:`져도 다음 라운드는 풀바이 가능하지만, 그 라운드까지 지면 ${twoAhead.toLocaleString()}라 한 번 쉬어야 합니다.`):`지면 다음 라운드 풀바이(3,900)에 ${(3900-lC).toLocaleString()} 모자랍니다. 팀 전체가 같이 세이브하는 쪽이 안전해요.`}
+
+/* ---------- match history comparison ---------- */
+const H={rows:[],cp:'all',mode:'all',n:0};
+const modeOf=d=>{const m=norm((d.metadata&&(d.metadata.mode||(d.metadata.queue&&(d.metadata.queue.id||d.metadata.queue.name))))||'');return m.includes('unrated')||m.includes('일반')?'unrated':'competitive'};
+const MODEK={competitive:'경쟁전',unrated:'일반전'};
+const norm=s=>String(s||'').toLowerCase().replace(/[^a-z0-9가-힣]/g,'');
+const mapIdx=n=>MAPS.findIndex(m=>norm(m[0])===norm(n));
+const agIdx=n=>{const i=AG.findIndex(a=>norm(a[0])===norm(n));return i<0?-1:i};
+const wIdx=w=>{if(!w)return 0;const i=WEAP.findIndex(x=>norm(x[0])===norm(w.name||w));return i<0?0:i};
+const aIdx=a=>{if(!a)return 0;const n=norm(a.name||a);return n.includes('heavy')?3:n.includes('regen')?2:n.includes('light')?1:0};
+const pad=arr=>{const out=arr.slice(0,5),used=new Set(out.map(p=>p.g));let k=0;while(out.length<5){while(used.has(k))k++;used.add(k);out.push({al:false,g:k,w:0,a:0,lv:0})}return out};
+const buyOf=lv=>lv>=3500?'full':lv>=1500?'half':'eco';
+const BUYK={full:'풀바이',half:'하프·포스',eco:'에코'};
+function parseMatch(d,me,mi){
+ const out=[],md=d.metadata||{},m=mapIdx(md.map&&md.map.name);if(m<0||!Array.isArray(d.rounds))return out;
+ const players=d.players||[],meP=players.find(p=>norm(p.name)===norm(me.name)&&norm(p.tag)===norm(me.tag));if(!meP)return out;
+ const myT=meP.team_id,opT=myT==='Red'?'Blue':'Red',ag={};players.forEach(p=>ag[p.puuid]=agIdx(p.agent&&p.agent.name));
+ const kills=d.kills||[];
+ d.rounds.forEach((r,ri)=>{
+  const idx=r.id!=null?r.id:ri,won=r.winning_team===myT,role=String(r.winning_team_role||'');
+  let side;if(role)side=(won===/^att/i.test(role))?'atk':'def';else{const redAtk=idx<12?true:idx<24?false:(idx-24)%2===0;side=(myT==='Red')===redAtk?'atk':'def'}
+  const team=t=>(r.stats||[]).filter(s=>s.player&&s.player.team===t).map(s=>{const g=ag[s.player.puuid];return{id:s.player.puuid,al:true,g:g==null||g<0?16:g,w:wIdx(s.economy&&s.economy.weapon),a:aIdx(s.economy&&s.economy.armor),lv:(s.economy&&s.economy.loadout_value)||0}});
+  const me5=team(myT),op5=team(opT);if(!me5.length||!op5.length)return;
+  const avg=a=>a.reduce((x,p)=>x+p.lv,0)/a.length,myLv=avg(me5),opLv=avg(op5);
+  const rk=kills.filter(k=>(k.round!=null?k.round:-1)===idx).sort((a,b)=>a.time_in_round_in_ms-b.time_in_round_in_ms);
+  const snap=t=>{const dead=new Set(rk.filter(k=>k.time_in_round_in_ms<=t).map(k=>k.victim&&k.victim.puuid));const f=a=>a.map(p=>({...p,al:!dead.has(p.id)}));return[f(me5),f(op5)]};
+  const base={mode:modeOf(d),map:m,mapName:MAPS[m][1],match:mi,date:String(md.started_at||'').slice(0,10),round:idx+1,side,won,myLv,opLv,myBuy:buyOf(myLv),opBuy:buyOf(opLv),pistol:idx===0||idx===12};
+  out.push({...base,cp:'start',phase:'pre',time:100,spike:45,site:'A',me:me5,op:op5,uMe:70,uOp:70});
+  const pT=r.plant&&r.plant.round_time_in_ms;
+  if(rk.length&&(pT==null||rk[0].time_in_round_in_ms<pT)){const[a,b]=snap(rk[0].time_in_round_in_ms);out.push({...base,cp:'fk',phase:'pre',time:Math.max(5,Math.min(100,Math.round(100-rk[0].time_in_round_in_ms/1000))),spike:45,site:'A',me:a,op:b,uMe:55,uOp:55})}
+  if(pT!=null){const[a,b]=snap(pT);if(a.some(p=>p.al)&&b.some(p=>p.al))out.push({...base,cp:'plant',phase:'post',time:0,spike:45,site:String(r.plant.site||'A').toUpperCase().slice(0,1),me:a,op:b,uMe:40,uOp:40})}
+ });
+ return out}
+const CPK={start:'라운드 시작',fk:'첫 킬 직후',plant:'설치 직후'};
+// 배포한 전적 서버(Cloudflare Worker) 주소. 예: https://valorant-sim-proxy.내계정.workers.dev
+const API_BASE='https://valorant-sim-proxy.khyoo0102.workers.dev';
+async function fetchHistory(e){e.preventDefault();
+ const msg=$('#histMsg'),btn=$('#ridForm button'),raw=$('#rid').value.trim(),k=raw.lastIndexOf('#');
+ if(k<1||k===raw.length-1){msg.textContent='Riot ID를 이름#태그 형식으로 입력해 주세요.';return}
+ if(!API_BASE){msg.textContent='전적 서버 주소(API_BASE)가 아직 설정되지 않았습니다. 배포 안내대로 서버를 올린 뒤 주소를 넣어 주세요.';return}
+ const q=new URLSearchParams({name:raw.slice(0,k).trim(),tag:raw.slice(k+1).trim(),region:$('#rreg').value,count:$('#rcnt').value,mode:$('#rmode').value});
+ btn.disabled=true;msg.textContent='전적 불러오는 중… 경기 수에 따라 10~30초 걸릴 수 있어요.';
+ try{const r=await fetch(API_BASE.replace(/\/$/,'')+'/matches?'+q);const j=await r.json().catch(()=>({}));
+  if(!r.ok){msg.textContent=j.message||('전적을 가져오지 못했습니다 (오류 '+r.status+').');return}
+  try{localStorage.setItem('valsim.rid',raw)}catch(_){}
+  await processHistory(j)}
+ catch(err){msg.textContent='전적 서버에 연결하지 못했습니다. Claude 미리보기 화면에서는 외부 연결이 막혀 있으니, 배포한 사이트에서 열어 주세요.'}
+ finally{btn.disabled=false}}
+async function loadHistory(file){
+ const msg=$('#histMsg');msg.textContent='파일 읽는 중…';
+ let j;try{j=JSON.parse(await (file.text?file.text():new Promise((ok,no)=>{const fr=new FileReader();fr.onload=()=>ok(fr.result);fr.onerror=no;fr.readAsText(file)})))}catch(e){msg.textContent='JSON 파일을 읽을 수 없습니다. valorant_fetch.py 가 만든 파일인지 확인해 주세요.';return}
+ await processHistory(j)}
+async function processHistory(j){
+ const msg=$('#histMsg'),prog=$('#prog');
+ const me=j.me||{},ms=Array.isArray(j.matches)?j.matches:Array.isArray(j)?j:[];
+ if(!ms.length||!me.name){msg.textContent='경기 데이터나 Riot ID 정보가 없습니다. Riot ID를 확인하고 다시 불러와 주세요.';return}
+ const rows=[];ms.forEach((d,i)=>rows.push(...parseMatch(d.data||d,me,i)));
+ if(!rows.length){msg.textContent='파일에서 '+me.name+'#'+me.tag+' 님이 뛴 라운드를 찾지 못했습니다.';return}
+ P=getP();prog.hidden=false;const bar=prog.querySelector('i');
+ for(let i=0;i<rows.length;i++){rows[i].p=evalSit(rows[i],700);if(i%25===0){bar.style.width=(i/rows.length*100)+'%';msg.textContent=`라운드 상황 ${i}/${rows.length}개 계산 중…`;await new Promise(r=>setTimeout(r,0))}}
+ prog.hidden=true;H.rows=rows;H.n=ms.length;H.me=me;
+ msg.textContent=`${me.name}#${me.tag} · 경기 ${ms.length}개를 불러왔습니다. 고급 설정을 바꿨다면 다시 불러오면 새 가중치로 계산합니다.`;
+ $('#histOut').hidden=false;drawHistory()}
+function drawHistory(){
+ const every=H.rows,all=H.mode==='all'?every:every.filter(r=>r.mode===H.mode),R=H.cp==='all'?all:all.filter(r=>r.cp===H.cp);
+ const nm=new Set(all.map(r=>r.mode+r.match)).size;
+ const starts=all.filter(r=>r.cp==='start'),wins=starts.filter(r=>r.won).length;
+ const brier=a=>a.length?a.reduce((s,r)=>s+(r.p-(r.won?1:0))**2,0)/a.length:0;
+ const bias=R.length?(R.reduce((s,r)=>s+r.p,0)-R.filter(r=>r.won).length)/R.length:0;
+ $('#kpis').innerHTML=[[nm,H.mode==='all'?'경기':MODEK[H.mode]+' 경기'],[`${wins}승 ${starts.length-wins}패`,'라운드 전적'],[R.length,'분석한 상황 수'],[brier(R).toFixed(3),'예측 오차 (Brier, 낮을수록 좋음)']].map(k=>`<div><b>${esc(k[0])}</b><span>${k[1]}</span></div>`).join('');
+ const B=[];for(let i=0;i<10;i++)B.push({n:0,p:0,w:0});
+ R.forEach(r=>{const b=B[Math.min(9,Math.floor(r.p*10))];b.n++;b.p+=r.p;b.w+=r.won?1:0});
+ $('#cal').innerHTML=B.map((b,i)=>b.n?`<div class="r"><span>예측 ${i*10}–${i*10+10}%</span><div class="bars"><i class="p" style="width:${(b.p/b.n*100).toFixed(1)}%"></i><i class="a" style="width:${(b.w/b.n*100).toFixed(1)}%"></i></div><span>${b.n}개 · 실제 ${(b.w/b.n*100).toFixed(0)}%</span></div>`:'').join('');
+ $('#brier').textContent=`동전 던지기로 맞히면 0.250입니다. 지금 모델은 ${brier(R).toFixed(3)}이고, 평균적으로 실제보다 ${Math.abs(bias*100).toFixed(1)}%p ${bias>0?'높게':'낮게'} 예측했습니다.${R.length<60?' 아직 표본이 적어서 구간별 실제 승률은 많이 흔들릴 수 있어요.':''}`;
+ const cats=[
+  ['피스톨 라운드',r=>r.cp==='start'&&r.pistol],
+  ['우리 풀바이 대 상대 풀바이',r=>r.cp==='start'&&!r.pistol&&r.myBuy==='full'&&r.opBuy==='full'],
+  ['우리 에코 대 상대 풀바이',r=>r.cp==='start'&&!r.pistol&&r.myBuy==='eco'&&r.opBuy==='full'],
+  ['우리 하프·포스 대 상대 풀바이',r=>r.cp==='start'&&!r.pistol&&r.myBuy==='half'&&r.opBuy==='full'],
+  ['우리 풀바이 대 상대 에코·하프',r=>r.cp==='start'&&!r.pistol&&r.myBuy==='full'&&r.opBuy!=='full'],
+  ['첫 킬을 따낸 라운드',r=>r.cp==='fk'&&r.me.filter(p=>p.al).length>r.op.filter(p=>p.al).length],
+  ['첫 킬을 내준 라운드',r=>r.cp==='fk'&&r.me.filter(p=>p.al).length<r.op.filter(p=>p.al).length],
+  ['공격: 설치 후 지키기',r=>r.cp==='plant'&&r.side==='atk'],
+  ['수비: 설치 후 리테이크',r=>r.cp==='plant'&&r.side==='def']];
+ $('#modes').innerHTML='<thead><tr><th>모드</th><th>경기</th><th>라운드 승률</th><th>기대 승률</th><th>차이</th><th>예측 오차</th></tr></thead><tbody>'+['competitive','unrated'].map(md=>{const a=every.filter(r=>r.mode===md),s=a.filter(r=>r.cp==='start');if(!s.length)return`<tr><td>${MODEK[md]}</td><td>0</td><td>–</td><td>–</td><td>–</td><td>–</td></tr>`;const act=s.filter(r=>r.won).length/s.length,exp=s.reduce((x,r)=>x+r.p,0)/s.length,d=(act-exp)*100;return`<tr><td>${MODEK[md]}</td><td>${new Set(a.map(r=>r.match)).size}</td><td>${(act*100).toFixed(1)}%</td><td>${(exp*100).toFixed(1)}%</td><td class="${d>=0?'pos':'neg'}">${d>=0?'+':''}${d.toFixed(1)}%p</td><td>${brier(a).toFixed(3)}</td></tr>`}).join('')+'</tbody>';
+ $('#cats').innerHTML='<thead><tr><th>상황</th><th>라운드</th><th>실제 승</th><th>기대 승</th><th>차이</th></tr></thead><tbody>'+cats.map(([n,f])=>{const a=all.filter(f);if(!a.length)return'';const w=a.filter(r=>r.won).length,e=a.reduce((s,r)=>s+r.p,0),d=w-e;return`<tr><td>${n}</td><td>${a.length}</td><td>${w}</td><td>${e.toFixed(1)}</td><td class="${d>=0?'pos':'neg'}">${d>=0?'+':''}${d.toFixed(1)}</td></tr>`}).join('')+'</tbody>';
+ $('#rounds').innerHTML='<thead><tr><th>경기</th><th>모드</th><th>라운드</th><th>공수</th><th>시점</th><th>인원</th><th>바이</th><th>예측</th><th>결과</th><th></th></tr></thead><tbody>'+R.map(r=>`<tr><td>${esc(r.mapName)} ${esc(r.date.slice(5))}</td><td>${MODEK[r.mode]}</td><td>${r.round}</td><td>${r.side==='atk'?'공격':'수비'}</td><td>${CPK[r.cp]}${r.cp==='plant'?' '+esc(r.site):''}</td><td>${r.me.filter(p=>p.al).length}대${r.op.filter(p=>p.al).length}</td><td>${BUYK[r.myBuy]} 대 ${BUYK[r.opBuy]}</td><td>${(r.p*100).toFixed(0)}%</td><td class="${r.won?'pos':'neg'}">${r.won?'승':'패'}</td><td><button data-i="${all.indexOf(r)}">불러오기</button></td></tr>`).join('')+'</tbody>'}
+function loadRound(z){Object.assign(st,{map:z.map,side:z.side,phase:z.phase,site:z.site,time:z.phase==='pre'?z.time:st.time,spike:z.spike});writeTeam('me',pad(z.me));writeTeam('op',pad(z.op));uSet(z.uMe,z.uOp);syncUI();run();try{window.scrollTo({top:0,behavior:'smooth'})}catch(e){}}
+$('#ridForm').addEventListener('submit',fetchHistory);
+try{const v=localStorage.getItem('valsim.rid');if(v)$('#rid').value=v}catch(_){}
+$('#file').addEventListener('change',e=>{const f=e.target.files[0];if(f)loadHistory(f);e.target.value=''});
+const dz=$('#drop');
+['dragenter','dragover'].forEach(t=>dz.addEventListener(t,e=>{e.preventDefault();dz.classList.add('over')}));
+['dragleave','drop'].forEach(t=>dz.addEventListener(t,e=>{e.preventDefault();dz.classList.remove('over')}));
+dz.addEventListener('drop',e=>{const f=e.dataTransfer.files[0];if(f)loadHistory(f)});
+$('#modeTabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;H.mode=b.dataset.m;$$('#modeTabs button').forEach(x=>x.classList.toggle('on',x===b));drawHistory()});
+$('#cpTabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;H.cp=b.dataset.c;$$('#cpTabs button').forEach(x=>x.classList.toggle('on',x===b));drawHistory()});
+$('#rounds').addEventListener('click',e=>{const b=e.target.closest('button');if(b)loadRound(H.rows[+b.dataset.i])});
+
+let tm;const later=()=>{clearTimeout(tm);tm=setTimeout(run,180)};
+$('#rand').addEventListener('click',()=>{randomize();syncUI();ecoCalc();run()});
+$('#saveForm').addEventListener('submit',e=>{e.preventDefault();const m=MAPS[st.map];const name=$('#saveName').value.trim()||`${m[1]} ${st.side==='atk'?'공격':'수비'} ${readTeam('me').filter(p=>p.al).length}대${readTeam('op').filter(p=>p.al).length}${st.phase==='post'?' 설치 후':''}`;saved=[snapshot(name),...saved.filter(x=>x.name!==name)].slice(0,30);storeSaved(saved);drawSaved();$('#saveName').value=''});
+$('#saved').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.d!=null){saved.splice(+b.dataset.d,1);storeSaved(saved);drawSaved();return}restore(saved[+b.dataset.l]);syncUI();ecoCalc();run()});
+$('#side').addEventListener('click',e=>{const b=e.target.closest('button');if(b){st.side=b.dataset.v;syncUI();later()}});
+$('#phase').addEventListener('click',e=>{const b=e.target.closest('button');if(b){st.phase=b.dataset.v;syncUI();later()}});
+$('#map').addEventListener('change',e=>{st.map=+e.target.value;syncUI();later()});
+$('#site').addEventListener('change',e=>{st.site=e.target.value;later()});
+$('#time').addEventListener('input',e=>{const v=+e.target.value;if(st.phase==='pre')st.time=v;else st.spike=v;$('#timeOut').textContent=v+'초';later()});
+[['uMe','uMeOut'],['uOp','uOpOut']].forEach(([a,o])=>$('#'+a).addEventListener('input',e=>{$('#'+o).textContent=e.target.value+'%';later()}));
+$$('.quick').forEach(q=>q.addEventListener('click',e=>{const b=e.target.closest('button');if(b){setTeam(q.dataset.t,b.dataset.b);later()}}));
+['me','op'].forEach(t=>$('#'+t+'Rows').addEventListener('change',e=>{const r=e.target.closest('.pl');if(!r)return;r.classList.toggle('dead',!r.querySelector('input').checked);
+ if(e.target.classList.contains('g')){const v=e.target.value,prev=e.target.dataset.prev;$$('#'+t+'Rows .g').forEach(g=>{if(g!==e.target&&g.value===v&&prev!=null){g.value=prev;g.dataset.prev=prev}});e.target.dataset.prev=v}
+ later()}));
+$$('.adv input').forEach(i=>i.addEventListener('change',later));
+['cred','streak'].forEach(id=>$('#'+id).addEventListener('input',ecoCalc));
+start();drawSaved();syncUI();ecoCalc();run();
+}
+</script>
+</body></html>

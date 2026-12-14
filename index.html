@@ -178,7 +178,15 @@ main.wrap{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:
 .pos{color:#3fd1c4}.neg{color:#ff8a94}
 .hist td button{background:transparent;border:1px solid #3a5368;color:#ece8e1;min-height:36px;padding:4px 10px;cursor:pointer}
 .hist td button:hover{border-color:var(--red)}
-.rlist{max-height:520px;overflow:auto}
+.mg{border:1px solid #2d465a;margin-bottom:6px}
+.mg summary{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;padding:12px 14px;cursor:pointer;min-height:48px;list-style:none}
+.mg summary::-webkit-details-marker{display:none}
+.mg summary::before{content:"▸";color:var(--red)}.mg[open] summary::before{content:"▾"}
+.mg summary:hover{background:#ff465514}
+.mg .md{font-family:Oswald,"Noto Sans KR";font-size:17px}.mg .mp{font-weight:700}
+.mg .tag{font-size:13px;padding:1px 8px;border:1px solid #3a5368;color:#b8c2ca}
+.mg summary b{margin-inline-start:auto;font-family:Oswald;font-size:18px}
+.mg[open]{border-color:var(--red)}.mg .scroll{padding:0 8px 8px}
 .hist .note{color:#9fb0bc}
 .prog{height:6px;background:#1d2e3c;margin-top:10px}.prog i{display:block;height:100%;width:0;background:var(--red)}
 </style>
@@ -207,7 +215,7 @@ main.wrap{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:
    <div class="tabs" id="cpTabs"><button data-c="all" class="on">전체 시점</button><button data-c="start">라운드 시작</button><button data-c="fk">첫 킬 직후</button><button data-c="plant">설치 직후</button></div>
    <div class="panel"><h3 style="font-size:20px;margin-bottom:6px">예측 정확도</h3><div class="legend"><i class="p" style="background:#3fd1c4"></i>시뮬레이터 예측 평균<i style="background:#ff4655"></i>실제 승률</div><div class="cal" id="cal"></div><p class="note" id="brier"></p></div>
    <div class="panel"><h3 style="font-size:20px;margin-bottom:6px">상황별로 보면</h3><div class="scroll"><table class="stack" id="cats"></table></div><p class="note">기대 승수는 예측 승률을 더한 값입니다. 실제가 기대보다 많으면 그 상황에서 모델보다 잘한 거예요.</p></div>
-   <div class="panel"><h3 style="font-size:20px;margin-bottom:6px">라운드별 기록</h3><div class="rlist scroll"><table class="stack" id="rounds"></table></div><p class="note">불러오기를 누르면 그 순간 상황이 위 시뮬레이터에 들어가서 전략별 승률을 볼 수 있습니다. 유틸 남은 정도는 전적에 없어서 시점별 추정치(70% / 55% / 40%)를 넣습니다.</p></div>
+   <div class="panel"><h3 style="font-size:20px;margin-bottom:6px">경기별 라운드 기록</h3><p class="note" style="margin:0 0 10px">최신 경기부터 보여 줍니다. 경기를 누르면 라운드가 펼쳐져요.</p><div id="rounds"></div><p class="note">불러오기를 누르면 그 순간 상황이 위 시뮬레이터에 들어가서 전략별 승률을 볼 수 있습니다. 유틸 남은 정도는 전적에 없어서 시점별 추정치(70% / 55% / 40%)를 넣습니다.</p></div>
   </div>
  </div>
 </section>
@@ -501,7 +509,7 @@ function parseMatch(d,me,mi){
   const avg=a=>a.reduce((x,p)=>x+p.lv,0)/a.length,myLv=avg(me5),opLv=avg(op5);
   const rk=kills.filter(k=>(k.round!=null?k.round:-1)===idx).sort((a,b)=>a.time_in_round_in_ms-b.time_in_round_in_ms);
   const snap=t=>{const dead=new Set(rk.filter(k=>k.time_in_round_in_ms<=t).map(k=>k.victim&&k.victim.puuid));const f=a=>a.map(p=>({...p,al:!dead.has(p.id)}));return[f(me5),f(op5)]};
-  const base={mode:modeOf(d),map:m,mapName:MAPS[m][1],match:mi,date:String(md.started_at||'').slice(0,10),round:idx+1,side,won,myLv,opLv,myBuy:buyOf(myLv),opBuy:buyOf(opLv),pistol:idx===0||idx===12};
+  const base={mode:modeOf(d),map:m,mapName:MAPS[m][1],match:mi,ts:String(md.started_at||''),date:String(md.started_at||'').slice(0,10),round:idx+1,side,won,myLv,opLv,myBuy:buyOf(myLv),opBuy:buyOf(opLv),pistol:idx===0||idx===12};
   out.push({...base,cp:'start',phase:'pre',time:100,spike:45,site:'A',me:me5,op:op5,uMe:70,uOp:70});
   const pT=r.plant&&r.plant.round_time_in_ms;
   if(rk.length&&(pT==null||rk[0].time_in_round_in_ms<pT)){const[a,b]=snap(rk[0].time_in_round_in_ms);out.push({...base,cp:'fk',phase:'pre',time:Math.max(5,Math.min(100,Math.round(100-rk[0].time_in_round_in_ms/1000))),spike:45,site:'A',me:a,op:b,uMe:55,uOp:55})}
@@ -561,7 +569,11 @@ function drawHistory(){
   ['수비: 설치 후 리테이크',r=>r.cp==='plant'&&r.side==='def']];
  $('#modes').innerHTML='<thead><tr><th>모드</th><th>경기</th><th>라운드 승률</th><th>기대 승률</th><th>차이</th><th>예측 오차</th></tr></thead><tbody>'+['competitive','unrated'].map(md=>{const a=every.filter(r=>r.mode===md),s=a.filter(r=>r.cp==='start');if(!s.length)return`<tr><td>${MODEK[md]}</td><td>0</td><td>–</td><td>–</td><td>–</td><td>–</td></tr>`;const act=s.filter(r=>r.won).length/s.length,exp=s.reduce((x,r)=>x+r.p,0)/s.length,d=(act-exp)*100;return`<tr><td>${MODEK[md]}</td><td>${new Set(a.map(r=>r.match)).size}</td><td>${(act*100).toFixed(1)}%</td><td>${(exp*100).toFixed(1)}%</td><td class="${d>=0?'pos':'neg'}">${d>=0?'+':''}${d.toFixed(1)}%p</td><td>${brier(a).toFixed(3)}</td></tr>`}).join('')+'</tbody>';
  $('#cats').innerHTML='<thead><tr><th>상황</th><th>라운드</th><th>실제 승</th><th>기대 승</th><th>차이</th></tr></thead><tbody>'+cats.map(([n,f])=>{const a=all.filter(f);if(!a.length)return'';const w=a.filter(r=>r.won).length,e=a.reduce((s,r)=>s+r.p,0),d=w-e;return`<tr><td>${n}</td><td>${a.length}</td><td>${w}</td><td>${e.toFixed(1)}</td><td class="${d>=0?'pos':'neg'}">${d>=0?'+':''}${d.toFixed(1)}</td></tr>`}).join('')+'</tbody>';
- $('#rounds').innerHTML='<thead><tr><th>경기</th><th>모드</th><th>라운드</th><th>공수</th><th>시점</th><th>인원</th><th>바이</th><th>예측</th><th>결과</th><th></th></tr></thead><tbody>'+R.map(r=>`<tr><td>${esc(r.mapName)} ${esc(r.date.slice(5))}</td><td>${MODEK[r.mode]}</td><td>${r.round}</td><td>${r.side==='atk'?'공격':'수비'}</td><td>${CPK[r.cp]}${r.cp==='plant'?' '+esc(r.site):''}</td><td>${r.me.filter(p=>p.al).length}대${r.op.filter(p=>p.al).length}</td><td>${BUYK[r.myBuy]} 대 ${BUYK[r.opBuy]}</td><td>${(r.p*100).toFixed(0)}%</td><td class="${r.won?'pos':'neg'}">${r.won?'승':'패'}</td><td><button data-i="${all.indexOf(r)}">불러오기</button></td></tr>`).join('')+'</tbody>'}
+ const grp=[],gi={};R.forEach(r=>{const k=r.mode+'|'+r.match;if(!(k in gi)){gi[k]=grp.length;grp.push({r,rows:[]})}grp[gi[k]].rows.push(r)});
+ grp.sort((a,b)=>String(b.r.ts||'').localeCompare(String(a.r.ts||'')));
+ const when=ts=>{const d=new Date(ts);if(!ts||isNaN(d))return'날짜 미상';return`${d.getMonth()+1}월 ${d.getDate()}일 (${'일월화수목금토'[d.getDay()]}) ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`};
+ $('#rounds').innerHTML=grp.length?grp.map(g=>{const s=all.filter(x=>x.mode===g.r.mode&&x.match===g.r.match&&x.cp==='start'),w=s.filter(x=>x.won).length,l=s.length-w;
+  return`<details class="mg"><summary><span class="md">${when(g.r.ts)}</span><span class="mp">${esc(g.r.mapName)}</span><span class="tag">${MODEK[g.r.mode]}</span><b class="${w>l?'pos':w<l?'neg':''}">${w} : ${l} ${w>l?'승리':w<l?'패배':'무승부'}</b></summary><div class="scroll"><table class="stack"><thead><tr><th>라운드</th><th>공수</th><th>시점</th><th>인원</th><th>바이</th><th>예측</th><th>결과</th><th></th></tr></thead><tbody>${g.rows.map(r=>`<tr><td>${r.round}</td><td>${r.side==='atk'?'공격':'수비'}</td><td>${CPK[r.cp]}${r.cp==='plant'?' '+esc(r.site):''}</td><td>${r.me.filter(p=>p.al).length}대${r.op.filter(p=>p.al).length}</td><td>${BUYK[r.myBuy]} 대 ${BUYK[r.opBuy]}</td><td>${(r.p*100).toFixed(0)}%</td><td class="${r.won?'pos':'neg'}">${r.won?'승':'패'}</td><td><button data-i="${all.indexOf(r)}">불러오기</button></td></tr>`).join('')}</tbody></table></div></details>`}).join(''):'<p class="note">이 조건에 맞는 라운드가 없습니다.</p>'}
 function loadRound(z){Object.assign(st,{map:z.map,side:z.side,phase:z.phase,site:z.site,time:z.phase==='pre'?z.time:st.time,spike:z.spike});writeTeam('me',pad(z.me));writeTeam('op',pad(z.op));uSet(z.uMe,z.uOp);syncUI();run();try{window.scrollTo({top:0,behavior:'smooth'})}catch(e){}}
 $('#ridForm').addEventListener('submit',fetchHistory);
 try{const v=localStorage.getItem('valsim.rid');if(v)$('#rid').value=v}catch(_){}

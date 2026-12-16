@@ -188,6 +188,19 @@ main.wrap{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:
 .mg summary b{margin-inline-start:auto;font-family:Oswald;font-size:18px}
 .mg[open]{border-color:var(--red)}.mg .scroll{padding:0 8px 8px}
 .hist .note{color:#9fb0bc}
+.vt button{font-size:16px;padding:8px 16px}
+.ph{font-size:20px;margin-bottom:6px}
+.grid2h{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 16px}
+@media(max-width:800px){.grid2h{grid-template-columns:minmax(0,1fr)}}
+.sp h4{margin:14px 0 6px;font-size:14px;color:#9fb0bc;font-weight:500}
+.sp .r{display:grid;grid-template-columns:7.5em minmax(0,1fr) minmax(0,1fr) 7em;align-items:center;gap:0;font-size:14px;margin-bottom:4px}
+.sp .l{padding-right:8px}.sp .n{text-align:end;font-family:Oswald;font-size:16px}
+.sp .neg-side{display:flex;justify-content:flex-end;border-right:1px solid #3d5a70;height:14px}.sp .pos-side{height:14px}
+.sp .neg-side i{background:#ff4655;height:100%}.sp .pos-side i{display:block;background:#3fd1c4;height:100%}
+.play{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;padding:10px 0;border-bottom:1px solid #2d465a;font-size:14px}
+.play b{font-family:Oswald;font-size:18px}.play small{display:block;color:#9fb0bc}
+.dim td{opacity:.55}.mine td{background:#ff465518}
+.badge{font-size:12px;padding:0 6px;border:1px solid #3a5368;margin-left:6px;color:#b8c2ca;white-space:nowrap}
 .prog{height:6px;background:#1d2e3c;margin-top:10px}.prog i{display:block;height:100%;width:0;background:var(--red)}
 </style>
 <section class="hist" id="history" aria-label="전적 비교">
@@ -211,11 +224,23 @@ main.wrap{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:
   <div id="histOut" hidden>
    <div class="kpis" id="kpis"></div>
    <div class="tabs" id="modeTabs"><button data-m="all" class="on">전체 모드</button><button data-m="competitive">경쟁전</button><button data-m="unrated">일반전</button></div>
+   <div class="tabs vt" id="viewTabs"><button data-v="pred" class="on">예측 비교</button><button data-v="me">내 퍼포먼스</button><button data-v="team">팀원 영향력</button></div>
+   <div id="vPred">
    <div class="panel"><h3 style="font-size:20px;margin-bottom:6px">경쟁전 대 일반전</h3><div class="scroll"><table class="stack" id="modes"></table></div><p class="note">기대 승률은 라운드 시작 시점 예측의 평균입니다. 실제가 기대보다 높으면 장비·인원 조건에 비해 잘 이긴 거예요.</p></div>
    <div class="tabs" id="cpTabs"><button data-c="all" class="on">전체 시점</button><button data-c="start">라운드 시작</button><button data-c="fk">첫 킬 직후</button><button data-c="plant">설치 직후</button></div>
    <div class="panel"><h3 style="font-size:20px;margin-bottom:6px">예측 정확도</h3><div class="legend"><i class="p" style="background:#3fd1c4"></i>시뮬레이터 예측 평균<i style="background:#ff4655"></i>실제 승률</div><div class="cal" id="cal"></div><p class="note" id="brier"></p></div>
    <div class="panel"><h3 style="font-size:20px;margin-bottom:6px">상황별로 보면</h3><div class="scroll"><table class="stack" id="cats"></table></div><p class="note">기대 승수는 예측 승률을 더한 값입니다. 실제가 기대보다 많으면 그 상황에서 모델보다 잘한 거예요.</p></div>
    <div class="panel"><h3 style="font-size:20px;margin-bottom:6px">경기별 라운드 기록</h3><p class="note" style="margin:0 0 10px">최신 경기부터 보여 줍니다. 경기를 누르면 라운드가 펼쳐져요.</p><div id="rounds"></div><p class="note">불러오기를 누르면 그 순간 상황이 위 시뮬레이터에 들어가서 전략별 승률을 볼 수 있습니다. 유틸 남은 정도는 전적에 없어서 시점별 추정치(70% / 55% / 40%)를 넣습니다.</p></div>
+   </div>
+   <div id="vMe" hidden>
+    <div class="panel"><h3 class="ph">한 라운드에 승률을 얼마나 움직였나</h3><p class="note" style="margin:0 0 12px">킬이나 데스가 날 때마다 직전과 직후의 팀 승률을 시뮬레이터로 계산해서, 그 차이를 킬한 사람(어시스트는 일부)과 죽은 사람에게 나눠 준 값입니다. 같은 1킬이라도 상황에 따라 가치가 달라요.</p><div class="kpis" id="meK"></div></div>
+    <div class="panel"><h3 class="ph">어디서 승률을 올리고 깎았나</h3><div id="meSplit"></div><p class="note">라운드당 평균 기여도(%p)입니다. 라운드 수가 적은 칸은 많이 흔들려요.</p></div>
+    <div class="grid2h"><div class="panel"><h3 class="ph">결정적 장면</h3><div id="meTop"></div></div><div class="panel"><h3 class="ph">아쉬운 장면</h3><div id="meLow"></div></div></div>
+   </div>
+   <div id="vTeam" hidden>
+    <div class="panel"><h3 class="ph">파티 대 솔로</h3><div class="scroll"><table class="stack" id="party"></table></div><p class="note">같은 파티로 들어온 친구가 있는 경기와 혼자 들어간 경기를, 장비·인원 조건으로 본 기대 승률과 비교합니다.</p></div>
+    <div class="panel"><h3 class="ph">우리 팀 플레이어별 영향력</h3><div class="scroll"><table class="stack" id="mates"></table></div><p class="note">라운드당 기여도 순입니다. 함께한 라운드가 30개보다 적으면 흐리게 표시해요. 다른 플레이어 기록은 같이 맞춰 가는 데 쓰고, 탓하는 데 쓰지는 말아 주세요.</p></div>
+   </div>
   </div>
  </div>
 </section>
@@ -543,9 +568,13 @@ async function processHistory(j){
  if(!rows.length){msg.textContent='파일에서 '+me.name+'#'+me.tag+' 님이 뛴 라운드를 찾지 못했습니다.';return}
  P=getP();prog.hidden=false;const bar=prog.querySelector('i');
  for(let i=0;i<rows.length;i++){rows[i].p=evalSit(rows[i],700);if(i%25===0){bar.style.width=(i/rows.length*100)+'%';msg.textContent=`라운드 상황 ${i}/${rows.length}개 계산 중…`;await new Promise(r=>setTimeout(r,0))}}
+ const perf=[];ms.forEach((d,i)=>{const p=perfMatch(d.data||d,me,i);if(p)perf.push(p)});
+ const evs=perf.flatMap(p=>p.rounds.flatMap(r=>r.ev));
+ for(let i=0;i<evs.length;i++){const e=evs[i];e.pb=evalSeeded(e.before,300,e.seed);e.pa=evalSeeded(e.after,300,e.seed);e.d=e.pa-e.pb;if(i%20===0){bar.style.width=(i/Math.max(1,evs.length)*100)+'%';msg.textContent=`킬 장면 ${i}/${evs.length}개 승률 변화 계산 중…`;await new Promise(r=>setTimeout(r,0))}}
+ H.perf=perf;H.noKiller=ms.length>0&&!evs.length&&perf.some(p=>p.noKiller);
  prog.hidden=true;H.rows=rows;H.n=ms.length;H.me=me;
  msg.textContent=`${me.name}#${me.tag} · 경기 ${ms.length}개를 불러왔습니다. 고급 설정을 바꿨다면 다시 불러오면 새 가중치로 계산합니다.`;
- $('#histOut').hidden=false;drawHistory()}
+ $('#histOut').hidden=false;drawHistory();drawPerf()}
 function drawHistory(){
  const every=H.rows,all=H.mode==='all'?every:every.filter(r=>r.mode===H.mode),R=H.cp==='all'?all:all.filter(r=>r.cp===H.cp);
  const nm=new Set(all.map(r=>r.mode+r.match)).size;
@@ -582,9 +611,91 @@ const dz=$('#drop');
 ['dragenter','dragover'].forEach(t=>dz.addEventListener(t,e=>{e.preventDefault();dz.classList.add('over')}));
 ['dragleave','drop'].forEach(t=>dz.addEventListener(t,e=>{e.preventDefault();dz.classList.remove('over')}));
 dz.addEventListener('drop',e=>{const f=e.dataTransfer.files[0];if(f)loadHistory(f)});
-$('#modeTabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;H.mode=b.dataset.m;$$('#modeTabs button').forEach(x=>x.classList.toggle('on',x===b));drawHistory()});
+$('#modeTabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;H.mode=b.dataset.m;$$('#modeTabs button').forEach(x=>x.classList.toggle('on',x===b));drawHistory();drawPerf()});
 $('#cpTabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;H.cp=b.dataset.c;$$('#cpTabs button').forEach(x=>x.classList.toggle('on',x===b));drawHistory()});
 $('#rounds').addEventListener('click',e=>{const b=e.target.closest('button');if(b)loadRound(H.rows[+b.dataset.i])});
+
+/* ---------- performance & teammate impact (win probability added) ---------- */
+function seeded(x){let a=x>>>0;return()=>{a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+// same random stream before and after a kill, so the difference reflects the kill and not simulation noise
+function evalSeeded(z,N,seed){const R=Math.random;Math.random=seeded(seed);try{return evalSit(z,N)}finally{Math.random=R}}
+function perfMatch(d,me,mi){
+ const md=d.metadata||{},m=mapIdx(md.map&&md.map.name);if(m<0||!Array.isArray(d.rounds))return null;
+ const players=d.players||[],meP=players.find(p=>norm(p.name)===norm(me.name)&&norm(p.tag)===norm(me.tag));if(!meP)return null;
+ const kills=d.kills||[];if(kills.length&&!kills.some(k=>k.killer&&k.killer.puuid))return{noKiller:true,rounds:[]};
+ const myT=meP.team_id,opT=myT==='Red'?'Blue':'Red',ag={},info={};
+ players.forEach(p=>{ag[p.puuid]=agIdx(p.agent&&p.agent.name);info[p.puuid]={id:p.puuid,name:p.name||'?',tag:p.tag||'',team:p.team_id,agent:(p.agent&&p.agent.name)||'',party:p.party_id||''}});
+ const out={mi,mode:modeOf(d),map:m,mapName:MAPS[m][1],ts:String(md.started_at||''),myId:meP.puuid,myT,info,rounds:[]};
+ d.rounds.forEach((r,ri)=>{
+  const idx=r.id!=null?r.id:ri,won=r.winning_team===myT,role=String(r.winning_team_role||'');
+  let side;if(role)side=(won===/^att/i.test(role))?'atk':'def';else{const redAtk=idx<12?true:idx<24?false:(idx-24)%2===0;side=(myT==='Red')===redAtk?'atk':'def'}
+  const team=t=>(r.stats||[]).filter(s=>s.player&&s.player.team===t).map(s=>{const g=ag[s.player.puuid];return{id:s.player.puuid,al:true,g:g==null||g<0?16:g,w:wIdx(s.economy&&s.economy.weapon),a:aIdx(s.economy&&s.economy.armor),lv:(s.economy&&s.economy.loadout_value)||0}});
+  const me5=team(myT),op5=team(opT);if(!me5.length||!op5.length)return;
+  const lv=a=>a.reduce((x,p)=>x+p.lv,0)/a.length;
+  const rk=kills.filter(k=>(k.round!=null?k.round:-1)===idx).sort((a,b)=>a.time_in_round_in_ms-b.time_in_round_in_ms);
+  const pT=r.plant&&r.plant.round_time_in_ms,site=String((r.plant&&r.plant.site)||'A').toUpperCase().slice(0,1),alive=new Set(me5.concat(op5).map(p=>p.id));
+  const at=t=>{const post=pT!=null&&t>=pT,u=post?40:Math.round(70-30*Math.min(1,t/90000));return{map:m,side,site,phase:post?'post':'pre',time:Math.max(5,Math.round(100-t/1000)),spike:post?Math.max(1,Math.round(45-(t-pT)/1000)):45,me:me5.map(p=>({...p,al:alive.has(p.id)})),op:op5.map(p=>({...p,al:alive.has(p.id)})),uMe:u,uOp:u}};
+  const ev=[];
+  rk.forEach((k,j)=>{const v=k.victim&&k.victim.puuid,t=k.time_in_round_in_ms;if(!v||!alive.has(v))return;
+   const before=at(Math.max(0,t-1));alive.delete(v);const after=at(t);
+   ev.push({t,killer:k.killer&&k.killer.puuid,victim:v,assist:(k.assistants||[]).map(a=>a.puuid||(a.player&&a.player.puuid)).filter(Boolean),before,after,seed:(mi*977+idx*61+j)*7919,round:idx+1})});
+  out.rounds.push({idx,won,side,myBuy:buyOf(lv(me5)),opBuy:buyOf(lv(op5)),ev,allies:me5.map(p=>p.id),enemies:op5.map(p=>p.id)})});
+ return out}
+function aggPerf(list){
+ const P={},g=id=>P[id]||(P[id]={id,matches:new Set(),rounds:0,wpa:0,k:0,dd:0,as:0,fk:0,fd:0,clA:0,clW:0,clE:0,died:0,traded:0,trades:0,by:{},plays:[]});
+ const add=(p,key,v)=>{const b=p.by[key]||(p.by[key]={n:0,v:0});b.v+=v};
+ for(const m of list){
+  for(const r of m.rounds){
+   const allies=new Set(r.allies),rw={};
+   r.allies.forEach(id=>{const p=g(id);p.matches.add(m.mode+m.mi);p.rounds++;rw[id]=0;for(const key of['s:'+r.side,'b:'+r.myBuy,'a:'+(m.info[id]||{}).agent]){(p.by[key]||(p.by[key]={n:0,v:0})).n++}});
+   const e0=r.ev[0];if(e0){if(allies.has(e0.killer))g(e0.killer).fk++;if(allies.has(e0.victim))g(e0.victim).fd++}
+   let myAlive=r.allies.length,opAlive=r.enemies.length,clutch=null;
+   r.ev.forEach((e,i)=>{
+    if(allies.has(e.killer)&&!allies.has(e.victim)){const as=e.assist.filter(a=>allies.has(a)&&a!==e.killer),ks=as.length?.75:1;
+     const p=g(e.killer);p.k++;p.wpa+=e.d*ks;rw[e.killer]+=e.d*ks;p.plays.push({e,m,r,v:e.d*ks,kind:'kill'});
+     as.forEach(a=>{const q=g(a);q.as++;q.wpa+=e.d*.25/as.length;rw[a]+=e.d*.25/as.length});
+     opAlive--}
+    if(allies.has(e.victim)){const p=g(e.victim);p.dd++;p.died++;p.wpa+=e.d;rw[e.victim]+=e.d;p.plays.push({e,m,r,v:e.d,kind:'death'});myAlive--;
+     const tr=r.ev.slice(i+1).find(x=>x.t-e.t<=5000&&x.victim===e.killer&&allies.has(x.killer));if(tr){p.traded++;g(tr.killer).trades++}}
+    else if(!allies.has(e.killer))opAlive=opAlive; // enemy teamkill etc.
+    if(!clutch&&myAlive===1&&opAlive>=1){const last=r.allies.find(id=>!r.ev.slice(0,i+1).some(x=>x.victim===id));if(last)clutch={id:last,p:e.pa,n:opAlive}}});
+   if(clutch){const p=g(clutch.id);p.clA++;p.clE+=clutch.p;p.clW+=r.won?1:0}
+   r.allies.forEach(id=>{const p=g(id);for(const key of['s:'+r.side,'b:'+r.myBuy,'a:'+(m.info[id]||{}).agent])p.by[key].v+=rw[id]})}}
+ return P}
+const pp=v=>(v>=0?'+':'')+(v*100).toFixed(1)+'%p';
+function stateLine(z){const a=z.me.filter(p=>p.al).length,b=z.op.filter(p=>p.al).length;return`${a}대${b} ${z.phase==='post'?'설치 후 '+(z.side==='atk'?'지키기':'리테이크'):(z.side==='atk'?'공격':'수비')}`}
+function drawPerf(){
+ const list=(H.perf||[]).filter(m=>H.mode==='all'||m.mode===H.mode);
+ if(H.noKiller||!list.some(m=>m.rounds.some(r=>r.ev.length))){const t='<p class="note">이 분석에는 킬한 사람 정보가 필요해요. 전적 서버(Cloudflare Worker) 코드를 새 버전으로 바꾼 뒤 다시 불러와 주세요.</p>';$('#meK').innerHTML=t;['#meSplit','#meTop','#meLow'].forEach(s=>$(s).innerHTML='');$('#mates').innerHTML='';$('#party').innerHTML='';return}
+ const P=aggPerf(list),myId=list[0].myId,me=P[myId]||{rounds:0,wpa:0,k:0,dd:0,as:0,fk:0,fd:0,clA:0,clW:0,clE:0,died:0,traded:0,trades:0,by:{},plays:[],matches:new Set()};
+ const R=Math.max(1,me.rounds);
+ const allP=Object.values(P).filter(p=>p.rounds>=10),avgW=allP.reduce((s,p)=>s+p.wpa/p.rounds,0)/Math.max(1,allP.length);
+ $('#meK').innerHTML=[
+  [pp(me.wpa/R),'라운드당 승률 기여'+(allP.length>1?` (같이 뛴 평균 ${pp(avgW)})`:'')],
+  [`${(me.k/R).toFixed(2)} / ${(me.dd/R).toFixed(2)}`,'라운드당 킬 / 데스'],
+  [`${me.fk}승 ${me.fd}패`,'첫 교전 (라운드 첫 킬·첫 데스)'],
+  [me.clA?`${me.clW}/${me.clA}`:'–',me.clA?`클러치 성공 (기대 ${me.clE.toFixed(1)}회)`:'클러치 상황 없음'],
+  [me.died?Math.round(me.traded/me.died*100)+'%':'–','내가 죽었을 때 5초 안에 복수해 준 비율'],
+  [me.trades,'팀원 죽음을 복수한 횟수']].map(k=>`<div><b>${esc(k[0])}</b><span>${esc(k[1])}</span></div>`).join('');
+ const groups=[['공수',[['s:atk','공격'],['s:def','수비']]],['바이 상태',[['b:full','풀바이'],['b:half','하프·포스'],['b:eco','에코']]],['요원',Object.keys(me.by).filter(k=>k.startsWith('a:')&&k.length>2).map(k=>[k,k.slice(2)])]];
+ const vals=groups.flatMap(g=>g[1].map(([k])=>me.by[k]&&me.by[k].n?Math.abs(me.by[k].v/me.by[k].n):0)),mx=Math.max(.02,...vals);
+ $('#meSplit').innerHTML='<div class="sp">'+groups.map(([h,items])=>{const rows=items.filter(([k])=>me.by[k]&&me.by[k].n).map(([k,l])=>{const b=me.by[k],v=b.v/b.n,w=(Math.abs(v)/mx*100).toFixed(1);return`<div class="r"><span class="l">${esc(l)}</span><div class="neg-side">${v<0?`<i style="width:${w}%"></i>`:''}</div><div class="pos-side">${v>=0?`<i style="width:${w}%"></i>`:''}</div><span class="n ${v>=0?'pos':'neg'}">${pp(v)} <small style="color:#9fb0bc;font-family:'Noto Sans KR';font-size:12px">${b.n}R</small></span></div>`}).join('');return rows?`<h4>${h}</h4>${rows}`:''}).join('')+'</div>';
+ const when=ts=>{const d=new Date(ts);return isNaN(d)?'':`${d.getMonth()+1}/${d.getDate()}`};
+ H.plays=me.plays;
+ const playRow=x=>`<div class="play"><div><b class="${x.v>=0?'pos':'neg'}">${pp(x.v)}</b> ${x.kind==='kill'?'킬':'데스'} · ${esc(stateLine(x.e.before))}<small>${when(x.m.ts)} ${esc(x.m.mapName)} ${x.r.idx+1}라운드 · 팀 승률 ${(x.e.pb*100).toFixed(0)}% → ${(x.e.pa*100).toFixed(0)}% · ${x.r.won?'라운드 승리':'라운드 패배'}</small></div><button data-pl="${me.plays.indexOf(x)}">그 순간 불러오기</button></div>`;
+ const sorted=me.plays.slice().sort((a,b)=>b.v-a.v);
+ $('#meTop').innerHTML=sorted.filter(x=>x.v>0).slice(0,5).map(playRow).join('')||'<p class="note">아직 없어요.</p>';
+ $('#meLow').innerHTML=sorted.filter(x=>x.v<0).slice(-5).reverse().map(playRow).join('')||'<p class="note">아직 없어요.</p>';
+ // party vs solo, judged against start-of-round expectation
+ const mates=new Set();list.forEach(m=>{const myP=m.info[m.myId].party;if(myP)Object.values(m.info).forEach(p=>{if(p.id!==m.myId&&p.team===m.myT&&p.party===myP)mates.add(m.mode+m.mi)})});
+ const starts=H.rows.filter(r=>r.cp==='start'&&(H.mode==='all'||r.mode===H.mode)),grp=[['파티',starts.filter(r=>mates.has(r.mode+r.match))],['솔로',starts.filter(r=>!mates.has(r.mode+r.match))]];
+ $('#party').innerHTML='<thead><tr><th>구분</th><th>경기</th><th>라운드 승률</th><th>기대 승률</th><th>차이</th></tr></thead><tbody>'+grp.map(([n,a])=>{if(!a.length)return`<tr><td>${n}</td><td>0</td><td>–</td><td>–</td><td>–</td></tr>`;const act=a.filter(r=>r.won).length/a.length,exp=a.reduce((s,r)=>s+r.p,0)/a.length,d=act-exp;return`<tr><td>${n}</td><td>${new Set(a.map(r=>r.mode+r.match)).size}</td><td>${(act*100).toFixed(1)}%</td><td>${(exp*100).toFixed(1)}%</td><td class="${d>=0?'pos':'neg'}">${pp(d)}</td></tr>`}).join('')+'</tbody>';
+ const pinfo=id=>{for(const m of list)if(m.info[id])return m.info[id];return{name:'?',tag:''}};
+ const partyIds=new Set();list.forEach(m=>{const myP=m.info[m.myId].party;if(myP)Object.values(m.info).forEach(p=>{if(p.id!==m.myId&&p.team===m.myT&&p.party===myP)partyIds.add(p.id)})});
+ const rowsT=Object.values(P).sort((a,b)=>b.wpa/b.rounds-a.wpa/a.rounds);
+ $('#mates').innerHTML='<thead><tr><th>플레이어</th><th>함께한 경기</th><th>라운드</th><th>라운드당 기여</th><th>킬/데스</th><th>첫 교전</th><th>클러치</th><th>복수해 준 횟수</th></tr></thead><tbody>'+rowsT.map(p=>{const i=pinfo(p.id);return`<tr class="${p.id===myId?'mine':''} ${p.rounds<30?'dim':''}"><td>${esc(i.name)}<span style="color:#9fb0bc">#${esc(i.tag)}</span>${p.id===myId?'<span class="badge">나</span>':partyIds.has(p.id)?'<span class="badge">파티</span>':''}</td><td>${p.matches.size}</td><td>${p.rounds}</td><td class="${p.wpa>=0?'pos':'neg'}">${pp(p.wpa/p.rounds)}</td><td>${p.k}/${p.dd}</td><td>${p.fk}-${p.fd}</td><td>${p.clA?p.clW+'/'+p.clA:'–'}</td><td>${p.trades}</td></tr>`}).join('')+'</tbody>'}
+$('#viewTabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;$$('#viewTabs button').forEach(x=>x.classList.toggle('on',x===b));$('#vPred').hidden=b.dataset.v!=='pred';$('#vMe').hidden=b.dataset.v!=='me';$('#vTeam').hidden=b.dataset.v!=='team'});
+['#meTop','#meLow'].forEach(s=>$(s).addEventListener('click',e=>{const b=e.target.closest('button');if(b&&H.plays)loadRound(H.plays[+b.dataset.pl].e.before)}));
 
 let tm;const later=()=>{clearTimeout(tm);tm=setTimeout(run,180)};
 $('#rand').addEventListener('click',()=>{randomize();syncUI();ecoCalc();run()});
